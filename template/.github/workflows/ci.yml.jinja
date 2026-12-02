@@ -182,7 +182,7 @@ jobs:
         # ansible-core on demand — no pyproject/venv. Renovate bumps the pin.
         env:
           # renovate: datasource=pypi depName=ansible-core
-          ANSIBLE_CORE_VERSION: "2.22.0"
+          ANSIBLE_CORE_VERSION: "2.22.1"
           DEPS_TOKEN: ${{ '{{' }} steps.deps-token.outputs.token {{ '}}' }}
         run: |
           set -euo pipefail
@@ -303,7 +303,7 @@ jobs:
           # renovate: datasource=pypi depName=molecule-plugins
           MOLECULE_PLUGINS_VERSION: "26.11.0"
           # renovate: datasource=pypi depName=ansible-core
-          ANSIBLE_CORE_VERSION: "2.22.0"
+          ANSIBLE_CORE_VERSION: "2.22.1"
         run: >-
           uvx --from "molecule==${MOLECULE_VERSION}"
           --with "molecule-plugins[docker]==${MOLECULE_PLUGINS_VERSION}"
