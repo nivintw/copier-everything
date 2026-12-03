@@ -116,10 +116,10 @@ jobs:
         if: inputs.skip-quality-gate != true
         env:
           # renovate: datasource=github-releases depName=aquasecurity/trivy
-          TRIVY_VERSION: "0.76.2"
+          TRIVY_VERSION: "0.77.0"
           # SHA256 of trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz — refreshed with the version
           # by scripts/refresh-binary-checksums.sh (run as a Renovate postUpgradeTask).
-          TRIVY_SHA256: "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"  # gitleaks:allow
+          TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"  # gitleaks:allow
         run: |
           set -euo pipefail
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
