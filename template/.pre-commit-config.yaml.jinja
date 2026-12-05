@@ -15,7 +15,7 @@ minimum_prek_version: "0.4.13"
 # newest jdx/mise release) because it is the trust root for every tool it installs, so it gets
 # the same deliberate, release-age-held bumps as the tools themselves.
 default_language_version:
-  mise: "=2026.11.16"
+  mise: "=2026.12.0"
 
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit, manual]
@@ -219,7 +219,7 @@ repos:
   # needed once you configure cloud plugins). checkov is pip-backed (self-bootstraps); trivy
   # is installed through mise (see the trivy hook below).
   - repo: https://github.com/antonbabenko/pre-commit-terraform
-    rev: v1.109.5
+    rev: v1.109.6
     hooks:
       - id: terraform_fmt
         name: "🏗️ terraform · Format (terraform fmt)"
@@ -270,7 +270,7 @@ repos:
   # bootstraps. fix first (autofix), then lint catches what can't be auto-fixed — the
   # ruff check+format pattern, for SQL.
   - repo: https://github.com/sqlfluff/sqlfluff
-    rev: 4.5.0
+    rev: 4.6.0
     hooks:
       - id: sqlfluff-fix
         name: "🗄️ sql · Fix SQL with sqlfluff"
