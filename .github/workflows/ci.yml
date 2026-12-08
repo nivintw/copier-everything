@@ -141,7 +141,7 @@ jobs:
         with:
           # Same helm as the template's helm-lint hook pins through mise.
           # renovate: datasource=github-releases depName=helm/helm
-          version: "v4.3.2"
+          version: "v4.3.3"
 
       # This repo's own Python suite. `uv run` provisions the dev env (copier, pyjson5, pytest)
       # from uv.lock; ruff/ty/pytest use the locked versions. The sync tests render the template
