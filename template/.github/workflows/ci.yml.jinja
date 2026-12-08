@@ -146,7 +146,7 @@ jobs:
         with:
           # Same helm as the helm-lint hook's mise pin, so lint and `helm template` agree.
           # renovate: datasource=github-releases depName=helm/helm
-          version: "v4.3.2"
+          version: "v4.3.3"
 {% endif %}{% if has_ansible %}
       - name: Find this owner's GitHub repos that requirements.yml pulls
         # The token below is scoped to exactly these repos, so it can't read anything else.
