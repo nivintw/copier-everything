@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.0](https://github.com/nivintw/copier-everything/compare/v1.16.1...v1.17.0) (2026-12-20)
+
+
+### Features
+
+* Adopt mise, move configs to root, migrate docs to Starlight + Bun, and harden baseline ([baf97f5](https://github.com/nivintw/copier-everything/commit/baf97f58b061bb56ceb9d5228d6a221361f44df1))
+
 ## [1.16.1](https://github.com/nivintw/copier-everything/compare/v1.16.0...v1.16.1) (2026-11-19)
 
 
