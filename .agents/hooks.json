@@ -1,0 +1,15 @@
+{
+  "guard-config-drift": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --quiet --script hooks/guard_config_drift.py"
+          }
+        ]
+      }
+    ]
+  }
+}

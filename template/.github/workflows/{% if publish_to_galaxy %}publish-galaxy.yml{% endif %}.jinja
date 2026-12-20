@@ -50,7 +50,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${ANSIBLE_GALAXY_API_KEY:-}" ]; then
-            echo "::error::ANSIBLE_GALAXY_API_KEY secret is not set — add it (Galaxy → Preferences → API key) to publish."
+            printf '%s%s\n' \
+              "::error::ANSIBLE_GALAXY_API_KEY secret is not set — " \
+              "add it (Galaxy → Preferences → API key) to publish."
             exit 1
           fi
 {%- if ansible_kind == 'collection' %}

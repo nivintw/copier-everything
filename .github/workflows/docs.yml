@@ -1,33 +1,22 @@
 # SPDX-FileCopyrightText: © 2026 Tyler Nivin
 # SPDX-License-Identifier: MIT
 
-# Thin caller: the actual MkDocs build-and-deploy logic lives in ONE place —
-# nivintw/repo-management's reusable workflow — so a `mkdocs`/`mkdocs-material` version
-# bump is one Renovate PR for the whole fleet, not one per repo. `pages: write` +
-# `id-token: write` are declared here (not inside the reusable workflow) because GitHub
-# requires the CALLING workflow to grant the permissions a reusable workflow's jobs use.
-#
-# Pinned to a commit (zizmor's blanket unpinned-uses policy), not a tag — repo-management
-# has no release process for this workflow, so Renovate tracks and bumps the digest instead,
-# same as every other `uses:` pin in this repo's workflows.
-#
-# Hand-mirrored from template/.github/workflows/{% if include_docs_site %}docs.yml{% endif
-# %}.jinja (this repo isn't a copier instance of itself — see nivintw/copier-everything#157).
+# docs — builds the Astro + Starlight docs site under docs/ on pull requests and deploys it to
+# GitHub Pages on push to main (or manual dispatch). Only the triggers live here; the mise + Bun
+# build and Pages deploy steps live in nivintw/repo-management's reusable-docs.yml, pinned by
+# commit SHA to the same release as .github/renovate.json5 and .github/workflows/renovate.yml.
 
 name: docs
 
 on:
   push:
     branches: [main]
-    # overrides/** is the theme-customization dir this same include_docs_site feature
-    # scaffolds (overrides/404.html) — a change there alone (the 404 page, or any future
-    # theme override) must trigger a redeploy too, or the live site silently goes stale.
-    paths: ["docs/**", "mkdocs.yml", "overrides/**"]
+    paths: ["docs/**", "mise.toml", ".github/workflows/docs.yml"]
+  pull_request:
+    paths: ["docs/**", "mise.toml", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
-concurrency:
-  group: docs-${{ github.ref }}
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
   build-and-deploy:
@@ -35,11 +24,4 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    # Held at the last MkDocs release on purpose: every later repo-management release needs an
-    # Astro site. The shared Renovate config disables updates to this pin until that migration.
-    uses: nivintw/repo-management/.github/workflows/docs.yml@e1949b798ee87018f16e1a41253ff36cf34f3b98 # v1.7.0
-    with:
-      # mkdocs.yml enables the git-revision-date-localized and llmstxt plugins
-      # (nivintw/repo-management#94, #97) — neither ships with mkdocs-material, so both
-      # need to be installed alongside it at build time.
-      extra-packages: mkdocs-git-revision-date-localized-plugin mkdocs-llmstxt
+    uses: nivintw/repo-management/.github/workflows/reusable-docs.yml@28e29d7707b3c6951c75ac9801d07b3bb92af076 # v5.1.0

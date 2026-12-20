@@ -7,13 +7,13 @@
     "aaron-bond.better-comments", // color-coded comment tags (TODO/FIXME/…)
     "gruntfuggly.todo-tree", // tree view of those tags
     "nhoizey.gremlins", // surface invisible / zero-width characters
-    "tekumara.typos-vscode", // typo catcher (matches .config/typos.toml)
+    "tekumara.typos-vscode", // typo catcher (matches typos.toml)
     "tyriar.sort-lines", // sort selected lines
-    "tamasfe.even-better-toml", // TOML (copier.yml is YAML, but .config/*.toml, .cz.toml)
+    "tamasfe.even-better-toml", // TOML (copier.yml is YAML, but mise.toml, *.toml, .cz.toml)
     "redhat.vscode-yaml", // YAML (copier.yml, pre-commit, CI, …)
     "editorconfig.editorconfig", // apply .editorconfig rules live
     "vivaxy.vscode-conventional-commits", // guided conventional-commit messages
-    "rvben.rumdl", // Markdown linter/formatter (matches .config/rumdl.toml)
+    "rvben.rumdl", // Markdown linter/formatter (matches rumdl.toml)
     "codezombiech.gitignore", // pull canonical .gitignore templates
     "mechatroner.rainbow-csv", // CSV column coloring
     "samuelcolvin.jinjahtml" // Jinja syntax for the template/**/*.jinja tree

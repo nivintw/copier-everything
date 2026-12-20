@@ -1,6 +1,3 @@
-### Direnv ###
-.direnv/
-
 ### Dotenv / secrets ###
 .env
 
@@ -44,10 +41,10 @@ crash.log
 override.tf
 override.tf.json
 {% endif %}{% if include_docs_site %}
-### MkDocs ###
-site/
-# The social-cards plugin caches generated og:image renders here across builds.
-.cache/
+### Astro / Starlight (docs/) ###
+docs/node_modules/
+docs/dist/
+docs/.astro/
 {% endif %}{% if include_docker %}
 ### Docker ###
 *.env.local

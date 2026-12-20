@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 # Shape: the Helm module on the bare baseline (no Python) — exercises `helm lint` and the
-# check-yaml/yamllint Go-template exclusions in isolation (full-modules.yml only covers Helm
+# yamllint Go-template exclusions in isolation (full-modules.yml only covers Helm
 # bundled with everything else).
 project_name: Helm Shape
 project_description: helm chart module

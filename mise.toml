@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: © 2026 Tyler Nivin
+# SPDX-License-Identifier: MIT
+
+# Project toolchain and task definitions for mise (https://mise.jdx.dev).
+# Python itself stays uv-managed via .python-version + pyproject.toml; mise pins the
+# repo-level CLIs (bun, prek, uv, hawkeye, taplo, helm) and provides project tasks.
+
+[env]
+ASTRO_TELEMETRY_DISABLED = "1"
+
+[tools]
+bun = "1.5.0"
+prek = "0.6.1"
+uv = "0.14.0"
+"aqua:helm/helm" = "4.3.3"
+"aqua:tamasfe/taplo" = "0.10.0"
+"github:fast/hawkeye" = "7.3.0"
+
+[tasks.setup]
+description = "Install Python + docs dependencies and wire up git hooks"
+run = """
+uv sync
+bun install --cwd docs --frozen-lockfile
+prek install
+"""
+
+[tasks.test]
+description = "Run the template's own pytest suite"
+run = "uv run pytest"
+
+[tasks.matrix]
+description = "Render every answer shape and run the full quality gate on each"
+run = "tests/render-matrix.sh"
+
+[tasks.gate]
+description = "Run the full prek quality gate (same checks as CI)"
+run = "prek run --all-files"
+
+[tasks.check]
+description = "Run tests and the full quality gate"
+depends = ["test", "gate"]
+
+[tasks."docs:dev"]
+description = "Start the local Astro Starlight docs dev server"
+dir = "docs"
+run = "bun run dev"
+
+[tasks."docs:build"]
+description = "Build the Astro Starlight docs site into docs/dist/"
+dir = "docs"
+run = "bun run build"
+
+[tasks."docs:preview"]
+description = "Preview the built Astro Starlight docs site locally"
+dir = "docs"
+run = "bun run preview"

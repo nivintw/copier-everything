@@ -14,7 +14,7 @@ on:
     # and re-crawling every PR needlessly exposes them to third-party-uptime flakiness.
     # `**/*.md` covers any subdirectory depth; `*.md` covers root-level files — together
     # they match every Markdown file regardless of how the filter engine treats `**`.
-    paths: ['**/*.md', '*.md']
+    paths: ['**/*.md', '*.md', '**/*.mdx', '*.mdx']
   workflow_dispatch:
 
 permissions:
@@ -37,11 +37,11 @@ jobs:
         with:
           # --max-retries/--timeout keep a slow-but-valid host (a single transient TIMEOUT)
           # from reddening the check. Excludes — this repo's own /compare/ URLs, the REUSE badge
-          # /info/ endpoint, plus any a consuming repo adds — live in .config/lychee.toml and are
-          # passed via --config; keeping ALL excludes in one source avoids lychee's CLI-vs-config
+          # /info/ endpoint, plus any a consuming repo adds — live in lychee.toml (auto-discovered
+          # at the repo root); keeping ALL excludes in one source avoids lychee's CLI-vs-config
           # merge ambiguity. (lychee excludes mailto: by default.) Scope to Markdown so
           # LICENSES/lockfiles aren't crawled.
-          args: "--no-progress --max-retries 5 --timeout 30 --config .config/lychee.toml '**/*.md'"
+          args: "--no-progress --max-retries 5 --timeout 30 '**/*.md' '**/*.mdx'"
           fail: true
         env:
           # Authenticated requests raise GitHub's rate limit, so github.com links don't flake.

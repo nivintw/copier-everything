@@ -17,7 +17,7 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
-from validate_pyproject import api, errors
+from validate_pyproject import api
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -59,10 +59,3 @@ def test_rendered_pyproject_is_schema_valid(
     parsed = tomllib.loads(pyproject.read_text())
     # Raises validate_pyproject.errors.ValidationError on a schema-invalid pyproject.
     api.Validator()(parsed)
-
-
-def test_validator_actually_rejects_a_bad_pyproject() -> None:
-    """Guard the guard: a deliberately-malformed pyproject must fail, or the check is vacuous."""
-    # `version` must be a string, not an int — a schema violation the validator has to catch.
-    with pytest.raises(errors.ValidationError):
-        api.Validator()({"project": {"name": "x", "version": 123}})

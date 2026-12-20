@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: © {{ year }} {{ author_name }}
+# SPDX-License-Identifier: {{ license }}
+
+# rumdl (markdown lint/format) config. See https://github.com/rvben/rumdl.
+
+[global]
+# Don't enforce a hard line length on prose.
+{%- if include_docs_site %}
+# MD033 (no inline HTML) is off for MDX components and occasional inline HTML in docs.
+disable = ["MD013", "MD033"]
+# release-please owns CHANGELOG.md and regenerates it with multiple consecutive blank
+# lines (MD012) on every release PR; exclude generated changelogs and Starlight build trees.
+exclude = [
+  "LICENSE",
+  "LICENSES/**",
+  "**/CHANGELOG.md",
+  "docs/node_modules/**",
+  "docs/dist/**",
+]
+{%- else %}
+disable = ["MD013"]
+# release-please owns CHANGELOG.md and regenerates it with multiple consecutive blank
+# lines (MD012) on every release PR; exclude generated changelogs from the prose linter.
+exclude = ["LICENSE", "LICENSES/**", "**/CHANGELOG.md"]
+{%- endif %}
+
+[MD046]
+# Always use fenced code blocks (```lang), never 4-space-indented.
+style = "fenced"
+{%- if include_docs_site %}
+
+[per-file-ignores]
+# MD041 (first line must be a level-1 heading): Starlight renders the YAML frontmatter `title`
+# as the page's <h1>, so page bodies start at <h2> (or JSX imports in .mdx).
+"docs/src/content/docs/**/*.md" = ["MD041"]
+"docs/src/content/docs/**/*.mdx" = ["MD041"]
+{%- endif %}

@@ -2,15 +2,25 @@
   "name": "{{ project_name }}",
 {%- if has_python %}
   "image": "mcr.microsoft.com/devcontainers/python:{{ python_version }}",
-  "postCreateCommand": "pip install uv && uv sync{% if has_ansible %} && uvx --from ansible-core ansible-galaxy install -r requirements.yml{% endif %}",
+  "features": {
+    "ghcr.io/devcontainers-extra/features/mise:1": {}
+  },
+  "postCreateCommand": "mise trust mise.toml && mise install && mise run setup{% if has_ansible %} && mise x -- uvx --from ansible-core ansible-galaxy install -r requirements.yml{% endif %}",
 {%- elif has_ansible %}
-  // Ansible tooling is Python-based, so use a Python image even for an Ansible-only repo.
-  // python_version's `when: has_python` only skips the QUESTION here — Copier still resolves
-  // its default into the Jinja context, so this can reference it like the has_python branch does.
+  {#- Ansible tooling is Python-based, so use a Python image even for an Ansible-only repo.
+     python_version's `when: has_python` only skips the QUESTION — Copier still resolves
+     its default into the Jinja context. Kept as a Jinja comment so the output stays strict JSON. #}
   "image": "mcr.microsoft.com/devcontainers/python:{{ python_version }}",
-  "postCreateCommand": "pip install uv && uv tool install ansible-lint && uvx --from ansible-core ansible-galaxy install -r requirements.yml",
+  "features": {
+    "ghcr.io/devcontainers-extra/features/mise:1": {}
+  },
+  "postCreateCommand": "mise trust mise.toml && mise install && mise run setup && mise x -- uv tool install ansible-lint && mise x -- uvx --from ansible-core ansible-galaxy install -r requirements.yml",
 {%- else %}
   "image": "mcr.microsoft.com/devcontainers/base:debian",
+  "features": {
+    "ghcr.io/devcontainers-extra/features/mise:1": {}
+  },
+  "postCreateCommand": "mise trust mise.toml && mise install && mise run setup",
 {%- endif %}
   "customizations": {
     "vscode": {

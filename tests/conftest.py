@@ -9,58 +9,33 @@ template` from there. `render_template` is the shared render helper both test mo
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 import pytest
-import yaml
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Generator
     from pathlib import Path
 
 
-class _TolerantSafeLoader(yaml.SafeLoader):
-    """SafeLoader that shrugs off tags it doesn't need to validate.
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_mise_state_dir(tmp_path_factory: pytest.TempPathFactory) -> Generator[None]:
+    """Keep `mise trust` calls in tests from leaking dead temp paths into ~/.local/state/mise.
 
-    mkdocs.yml's pymdownx.emoji config carries `!!python/name:...` tags (Material's
-    documented way to wire its icon set) — real Python-object tags that plain
-    yaml.safe_load() rejects outright. Callers that only check nav/theme/extension *names*,
-    not the emoji callables, can use `tolerant_yaml_load` below instead: unknown tags map to
-    their scalar text rather than raising.
+    MISE_STATE_DIR holds trusted-configs while MISE_DATA_DIR (untouched) keeps sharing the
+    host's already-installed tools cache.
     """
-
-
-_TolerantSafeLoader.add_multi_constructor(
-    "tag:yaml.org,2002:python/name:",
-    lambda _loader, suffix, _node: suffix,
-)
-
-
-def tolerant_yaml_load(text: str) -> dict:
-    """Parse YAML that may carry mkdocs.yml's `!!python/name:...` tags (see above)."""
-    return yaml.load(text, Loader=_TolerantSafeLoader)  # noqa: S506 - SafeLoader-derived
-
-
-def mkdocs_extension_names(extensions: list) -> set[str]:
-    """Extract each entry's name from an mkdocs.yml list that mixes bare strings and dicts.
-
-    Used for both `markdown_extensions` and `plugins` — both share the same shape: an entry
-    is either a bare string (`admonition`, `search`) or a single-key dict carrying config
-    (`{pymdownx.highlight: {...}}`, `{social: {...}}`) — this normalizes either to just the
-    name.
-    """
-    return {ext if isinstance(ext, str) else next(iter(ext)) for ext in extensions}
-
-
-def on_key(doc: dict) -> dict:
-    """The ``on:`` block, under either representation (bool ``True`` or the string ``"on"``).
-
-    PyYAML resolves a bare ``on:`` key as the boolean ``True`` (YAML 1.1); this stays robust
-    to a loader that doesn't. Mirrors ``tests/test_synced_files.py::_drop_triggers``, which
-    removes rather than extracts the same key for a different purpose (diffing two rendered
-    workflows with their triggers stripped out).
-    """
-    return doc[True] if True in doc else doc["on"]
+    state_dir = tmp_path_factory.mktemp("mise_state")
+    prev = os.environ.get("MISE_STATE_DIR")
+    os.environ["MISE_STATE_DIR"] = str(state_dir)
+    try:
+        yield
+    finally:
+        if prev is None:
+            os.environ.pop("MISE_STATE_DIR", None)
+        else:
+            os.environ["MISE_STATE_DIR"] = prev
 
 
 @pytest.fixture(scope="session")

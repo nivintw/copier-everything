@@ -91,11 +91,14 @@ jobs:
           # error "GitHub Actions is not permitted to create or approve pull requests" —
           # `(create or )?` also tolerates an approve-only variant. The captured output is
           # printed on every path so the real API message is never lost.
-          if out="$(gh pr review "$PR" --approve --body "Auto-approved: authored by this repo's CI App. Required status checks still gate the merge." 2>&1)"; then
+          body="Auto-approved: authored by this repo's CI App. Required status checks still gate the merge."
+          if out="$(gh pr review "$PR" --approve --body "$body" 2>&1)"; then
             printf '%s\n' "$out"
-          elif printf '%s' "$out" | grep -qiE "GitHub Actions is not permitted to (create or )?approve"; then
+          elif grep -qiE "GitHub Actions is not permitted to (create or )?approve" <<< "$out"; then
             printf '%s\n' "$out"
-            echo "::warning::approve-bot-prs skipped — enable 'Allow GitHub Actions to create and approve pull requests' (Settings → Actions → General; it may be enforced at the org level)."
+            printf '%s%s\n' \
+              "::warning::approve-bot-prs skipped — enable 'Allow GitHub Actions to " \
+              "create and approve pull requests' (Settings → Actions → General; may be org-enforced)."
           else
             printf '%s\n' "$out" >&2
             exit 1

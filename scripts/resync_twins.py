@@ -11,8 +11,8 @@ tests use, so there's no second render path to drift) and copies each TRIVIALLY_
 ones that must be byte-for-byte identical — over its root copy. `--check` reports drift and writes
 nothing (exit 1 on drift), for use as a gate.
 
-Only the byte-identical (TRIVIALLY_EQUAL) twins are resynced: the STRUCTURALLY_TESTED ones differ
-from the template by design (documented deviations), so blindly copying them would clobber that.
+Only the byte-identical (TRIVIALLY_EQUAL) twins are resynced: files that diverge from the
+template by design (e.g. root CI, mise.toml, pyproject.toml) are left untouched.
 """
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tests"))
 
 # These live under tests/, put on sys.path just above; ty can't follow that runtime insertion.
-from render_support import DOGFOOD_DATA, render  # noqa: E402 # ty: ignore[unresolved-import]
-from test_synced_files import TRIVIALLY_EQUAL  # noqa: E402 # ty: ignore[unresolved-import]
+from render_support import DOGFOOD_DATA, render  # noqa: E402 # ty: ignore[import-not-found]
+from test_synced_files import TRIVIALLY_EQUAL  # noqa: E402 # ty: ignore[import-not-found]
 
 
 def _drifted(rendered: Path) -> list[str]:

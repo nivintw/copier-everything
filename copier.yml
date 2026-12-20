@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 # Copier configuration for the `copier-everything` project template.
-# Generate a new project with:  copier copy --trust gh:nivintw/copier-everything path/to/new-project
+# Generate a new project with:  copier copy --trust https://github.com/nivintw/copier-everything path/to/new-project
 # (--trust lets the post-copy tasks run git init / uv sync / prek install for you.)
 # Docs: https://copier.readthedocs.io
 
@@ -38,6 +38,7 @@ _exclude:
   # `_exclude`, so gate each seed on it; `_skip_if_exists` below is the complementary lever for
   # the adopt-into-existing-repo copy path. Keep these two lists in sync.
   - "{% if _copier_operation == 'update' %}CHANGELOG.md{% endif %}"
+  - "{% if _copier_operation == 'update' %}.release-please-manifest.json{% endif %}"
   - "{% if _copier_operation == 'update' %}tests/test_smoke.py{% endif %}"
   - "{% if _copier_operation == 'update' %}tests/smoke.bats{% endif %}"
 
@@ -46,6 +47,7 @@ _exclude:
 # entries above. On a fresh greenfield copy the files don't exist yet, so they still render.
 _skip_if_exists:
   - "CHANGELOG.md"
+  - ".release-please-manifest.json"
   - "tests/test_smoke.py"
   - "tests/smoke.bats"
 
@@ -61,8 +63,14 @@ _skip_if_exists:
 _tasks:
   - command: ["git", "init", "-q"]
     when: "{{ _copier_operation == 'copy' and initialize_repository }}"
-  - command: ["uv", "sync"]
+  - command: ["mise", "trust", "mise.toml"]
+    when: "{{ _copier_operation == 'copy' }}"
+  - command: ["mise", "install"]
+    when: "{{ _copier_operation == 'copy' }}"
+  - command: ["mise", "x", "--", "uv", "sync"]
     when: "{{ _copier_operation == 'copy' and has_python }}"
+  - command: ["mise", "x", "--", "bun", "install", "--cwd", "docs"]
+    when: "{{ _copier_operation == 'copy' and include_docs_site }}"
   # No Ansible Galaxy install runs here on purpose: the scaffolded requirements.yml ships empty,
   # so `ansible-galaxy install` would only pull ansible-core to do nothing. Run it yourself once
   # you add collections/roles (README's Ansible section has the command); CI installs them
@@ -90,10 +98,78 @@ _tasks:
   # GENUINE prek-install failure on a real repo still propagates instead of being masked.
   - command: >-
       if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-      uvx prek@0.6.0 install;
+      mise x -- prek install;
       else echo "skipping prek install — no git repo yet (run it after you init/commit)";
       fi
     when: "{{ _copier_operation == 'copy' }}"
+
+# Version-gated migrations run during `copier update --trust` (once per matching version bump,
+# only in the real destination repo — never in copier's temporary old/new copy dirs).
+_migrations:
+  # v1.17.0 moves all tool configs out of .config/ to the repo root (and renames
+  # yamllint.yaml -> .yamllint.yaml, ansible-lint.yml -> .ansible-lint). Moving them with
+  # `git mv` before Copier's 3-way merge prevents `_remove_old_files` from silently unlinking
+  # downstream customizations and resetting `.release-please-manifest.json` back to 0.0.0.
+  - version: "1.17.0"
+    when: "{{ _stage == 'before' }}"
+    command:
+      - sh
+      - -eu
+      - -c
+      - |
+        pairs="
+          .config/.release-please-manifest.json:.release-please-manifest.json
+          .config/release-please-config.json:release-please-config.json
+          .config/licenserc.toml:licenserc.toml
+          .config/lychee.toml:lychee.toml
+          .config/rumdl.toml:rumdl.toml
+          .config/typos.toml:typos.toml
+          .config/yamllint.yaml:.yamllint.yaml
+          .config/ansible-lint.yml:.ansible-lint
+        "
+        collisions=""
+        for pair in $pairs; do
+          old="${pair%%:*}"
+          new="${pair#*:}"
+          if [ -f "$old" ] && [ -e "$new" ]; then
+            collisions="${collisions}  ${old} -> ${new}
+        "
+          fi
+        done
+        if [ -n "$collisions" ]; then
+          printf '%s\n%s%s\n' \
+            "ERROR: cannot relocate legacy .config/ files because both paths already exist:" \
+            "$collisions" \
+            "Reconcile and remove one copy of each pair before re-running copier update." >&2
+          exit 1
+        fi
+        for pair in $pairs; do
+          old="${pair%%:*}"
+          new="${pair#*:}"
+          if [ -f "$old" ]; then
+            if git ls-files --error-unmatch "$old" >/dev/null 2>&1; then
+              git mv "$old" "$new"
+            else
+              mv "$old" "$new"
+            fi
+          fi
+        done
+        rmdir .config 2>/dev/null || true
+  # Trust and install the newly introduced root mise.toml after the update lands so committing
+  # the update doesn't immediately fail pre-commit's `mise x -- ...` hooks. Non-fatal on
+  # transient download/network failures so the update still finishes and prints recovery steps.
+  - version: "1.17.0"
+    when: "{{ _stage == 'after' }}"
+    command:
+      - sh
+      - -eu
+      - -c
+      - |
+        if command -v mise >/dev/null 2>&1 && [ -f mise.toml ]; then
+          if ! (mise trust mise.toml && mise install); then
+            echo "WARN: mise setup failed; run 'mise trust mise.toml && mise install' manually before committing." >&2
+          fi
+        fi
 
 # Shown only after `copier copy` (update has its own _message_after_update), and
 # `_copier_operation` isn't in scope in this message context — so branch on
@@ -106,18 +182,27 @@ _message_after_copy: |
   main is protected by no-commit-to-branch):
     cd {{ _copier_conf.dst_path }}
     git init
+    mise trust mise.toml && mise install
   {%- if has_python %}
-    uv sync               # venv + dev toolchain
+    mise x -- uv sync     # venv + dev toolchain
+  {%- endif %}
+  {%- if include_docs_site %}
+    mise x -- bun install --cwd docs   # docs/bun.lock + Starlight deps
   {%- endif %}
     git add -A && git commit -m "chore: scaffold {{ project_slug }}"
-    uvx prek@0.6.0 install # wire up the pre-commit hooks
+    mise x -- prek install
   {% else -%}
   Adopted into an existing repo (initialize_repository=false): git init + the scaffold commit
   were skipped. Reconcile the scaffold against your real files, then commit on your own branch.
   See https://nivintw.github.io/copier-everything/usage/#adopting-into-an-existing-repo for the full procedure.
-  Run{% if has_python %} `uv sync` for the dev toolchain and{% endif %} `uvx prek@0.6.0 install` to
-  wire up the hooks when ready.
+  Run `mise trust mise.toml && mise install && mise run setup` when ready.
   {% endif -%}
+
+_message_after_update: |
+  Updated "{{ project_name }}" to the latest copier-everything template.
+  If you ran without --trust (or haven't installed mise yet), run:
+    mise trust mise.toml && mise install
+  before committing so the pre-commit hooks resolve their pinned CLIs.
 
 # ----------------------------------------------------------------------------- #
 #  Project identity
@@ -501,7 +586,7 @@ include_devcontainer:
 
 include_docs_site:
   type: bool
-  help: MkDocs Material docs site (mkdocs.yml + a placeholder page + the Pages build workflow)
+  help: Astro Starlight + Bun docs site (docs/ Starlight project + Pages build/deploy workflow)
   # Opt-OUT, unlike its siblings above: every fleet repo is meant to carry this eventually, so
   # the default flips the other way round.
   default: true

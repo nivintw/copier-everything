@@ -7,18 +7,40 @@ SPDX-License-Identifier: {{ license }}
 
 Thanks for contributing!
 
+## Toolchain (`mise`{% if has_python %} + `uv`{% endif %})
+
+[mise](https://mise.jdx.dev/) is required to work on this repo (and is what CI uses via
+`jdx/mise-action`). `mise.toml` is the single source of truth for repo-level CLIs and project
+tasks.{% if has_python %} Python itself and `.venv` stay owned by [uv](https://docs.astral.sh/uv/)
+via `.python-version` and `pyproject.toml` so the two tools never compete over the interpreter.
+
+If you set `python.uv_venv_auto = "source"` in `~/.config/mise/config.toml`, `mise` also
+auto-activates `.venv` whenever you `cd` into the repo.{% endif %}
+
+Run `mise tasks` to see every available task.
+
 ## Workflow
 
 1. Branch off `main` and land changes via a PR (enable branch protection to enforce it).
-2. {% if has_python %}Run `uv sync` to set up the dev environment, then install the hooks{% else %}Install the hooks{% endif %}: `uvx prek@0.6.0 install`.
+
+2. Trust the repo config, install pinned tools, and bootstrap the environment + git hooks:
+
+   ```bash
+   mise trust && mise install
+   mise run setup
+   ```
+
 3. Make your change. The pre-commit hooks run the full quality gate — the same checks run in CI.
+
 4. Commit with [Conventional Commits](https://www.conventionalcommits.org), enforced by
    commitizen at commit-msg time. release-please cuts releases from these commits (a
    Release PR → `vX.Y.Z` tag + GitHub Release on merge), so keep the type prefix accurate.
-5. Open a PR and make sure CI is green before requesting review.
+
+5. Run `mise run check`, open a PR, and make sure CI is green before requesting review.
 
 ## Running the quality gate
 
 ```bash
-uvx prek@0.6.0 run --all-files
+mise run check          # {% if 'pytest' in test_frameworks or 'bats' in test_frameworks %}tests + {% endif %}full prek quality gate
+mise run gate           # prek hooks only (same task CI runs)
 ```

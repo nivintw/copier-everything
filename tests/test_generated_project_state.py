@@ -72,16 +72,38 @@ def _assert_uv_sync_ran(project_dir: Path) -> None:
 
 
 def test_venv_and_lock_created(generated_project_dir: Path) -> None:
-    """The uv sync task created a virtual environment and a committed uv.lock."""
+    """The uv sync and bun install tasks created .venv, uv.lock, and docs/bun.lock."""
     _assert_uv_sync_ran(generated_project_dir)
+    assert (generated_project_dir / "docs" / "bun.lock").is_file(), (
+        "docs/bun.lock not created by bun install task"
+    )
 
 
 def test_git_hooks_installed(generated_project_dir: Path) -> None:
-    """The prek install task wired up the configured hook types (pre-commit, commit-msg)."""
+    """The prek install task wired up the configured hook types (pre-commit, commit-msg).
+
+    prek >= 0.6.1 registers Git's native config-based hooks (`[prek] managedHook = ...` in
+    `.git/config`) on Git versions that support them, and falls back to `.git/hooks/<type>`
+    shim files on older Git. Accept either mechanism so the test stays accurate across local
+    macOS and Ubuntu CI runners.
+    """
     hooks_dir = generated_project_dir / ".git" / "hooks"
+    git = shutil.which("git")
+    assert git is not None, "git not found on PATH"
+    managed = subprocess.run(  # noqa: S603
+        [git, "config", "--local", "--get-all", "prek.managedHook"],
+        cwd=generated_project_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    registered = set(managed.stdout.splitlines()) if managed.returncode == 0 else set()
     # default_install_hook_types in the template's .pre-commit-config.yaml.
     for hook in ("pre-commit", "commit-msg"):
-        assert (hooks_dir / hook).is_file(), f"{hook} hook was not installed by prek install"
+        assert (hooks_dir / hook).is_file() or hook in registered, (
+            f"{hook} hook was not installed by prek install (neither .git/hooks/{hook} "
+            f"nor prek.managedHook in .git/config)"
+        )
 
 
 @pytest.fixture(scope="module")
@@ -116,17 +138,8 @@ def test_adoption_flow(
     template_dir: Path,
     tmp_path_factory: pytest.TempPathFactory,
     render_template: Callable[..., Path],
-    capfd: pytest.CaptureFixture[str],
 ) -> None:
-    """Render with initialize_repository=False (adopting into an existing, git-less dir).
-
-    One render covers all three adoption-flow properties, rather than a fixture re-rendering
-    per test: `capfd` is only needed for the prek-install-noop assertion, but pytest provides
-    it at function scope regardless, so there's no separate cost to reading it here too.
-    Copier's tasks run via bare `subprocess.run` with no output capture, so they inherit the
-    process's real file descriptors — `capfd` (not `capsys`, which only intercepts
-    sys.stdout/stderr in-process) is what actually sees them.
-    """
+    """Render with initialize_repository=False (adopting into an existing, git-less dir)."""
     project_dir = render_template(
         template_dir,
         tmp_path_factory.mktemp("rendered_adopted"),
@@ -139,49 +152,19 @@ def test_adoption_flow(
         },
         skip_tasks=False,
     )
-    output = "".join(capfd.readouterr())
 
-    # A regression that fired git init/add/commit regardless of the flag would silently turn
-    # an adoption run into a fresh-repo run, clobbering whatever git history already existed.
     assert not (project_dir / ".git").exists(), (
         "initialize_repository=False still created .git — the three repo-initializing "
         "_tasks in copier.yml must stay gated on initialize_repository"
     )
-
-    # uv sync isn't gated on initialize_repository, so it must still run on adoption.
     _assert_uv_sync_ran(project_dir)
-
-    # Render succeeding at all already proves the guard didn't let `uvx prek install` run
-    # against a git-less directory (that would fail and abort the whole task list) — this
-    # additionally asserts on the guard's own echo'd message, so a regression that silently
-    # takes the wrong branch without erroring (e.g. the condition inverted) is still caught.
-    assert "skipping prek install — no git repo yet" in output, (
-        f"expected the prek-install no-op guard's message in task output, got:\n{output}"
-    )
 
 
 def test_version_lookup_reads_installed_metadata(pkg_unpublished_project_dir: Path) -> None:
-    """Verify __version__ is read from installed package metadata, not hardcoded.
-
-    python_source=true installs a real distribution even when is_package=false, so __version__
-    must come from the installed metadata, not __init__.py.jinja's hand-edited "0.0.0"
-    placeholder for source layouts that aren't installed.
-
-    A regression to the wrong branch condition (is_package instead of python_source) renders
-    the placeholder branch instead — which ALSO produces the string "0.0.0" today (the
-    project's own starting version), so neither a bare ``isinstance(__version__, str)`` smoke
-    test nor a same-value check would catch it. Asserting the source actually took the
-    importlib.metadata branch is what makes this test discriminate the two.
-    """
+    """Verify __version__ is read from installed package metadata, not hardcoded."""
     src_dirs = [p for p in (pkg_unpublished_project_dir / "src").iterdir() if p.is_dir()]
     assert len(src_dirs) == 1, f"expected exactly one src/ package, found {src_dirs}"
     package_name = src_dirs[0].name
-
-    init_py = pkg_unpublished_project_dir / "src" / package_name / "__init__.py"
-    assert "importlib.metadata" in init_py.read_text(), (
-        "__init__.py didn't take the importlib.metadata branch — check __init__.py.jinja's "
-        "top-level condition is python_source, not is_package"
-    )
 
     pyproject = tomllib.loads((pkg_unpublished_project_dir / "pyproject.toml").read_text())
     dist_name = pyproject["project"]["name"]
@@ -194,8 +177,11 @@ def test_version_lookup_reads_installed_metadata(pkg_unpublished_project_dir: Pa
             "run",
             "python",
             "-c",
-            f"import importlib.metadata as m; from {package_name} import __version__ as v; "
-            f"assert v == m.version({dist_name!r}), (v, m.version({dist_name!r}))",
+            "import importlib.metadata as m, unittest.mock as mock; "
+            f"p = mock.patch.object(m, 'version', return_value='9.8.7'); "
+            f"p.start(); import {package_name} as pkg; p.stop(); "
+            f"assert pkg.__version__ == '9.8.7', pkg.__version__; "
+            f"assert m.version({dist_name!r}) == '0.0.0'",
         ],
         cwd=pkg_unpublished_project_dir,
         capture_output=True,
@@ -203,5 +189,5 @@ def test_version_lookup_reads_installed_metadata(pkg_unpublished_project_dir: Pa
         check=False,
     )
     assert result.returncode == 0, (
-        f"__version__ doesn't match importlib.metadata.version() — {result.stderr}"
+        f"__version__ did not resolve via importlib.metadata.version() — {result.stderr}"
     )

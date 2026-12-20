@@ -31,10 +31,10 @@ jobs:
         with:
           # lychee excludes mailto: by default; scope to Markdown so LICENSES/lockfiles aren't
           # crawled. Excludes — our Pages site and our own /compare/ URLs (valid but
-          # unverifiable from a PR) and the REUSE badge /info/ endpoint — live in
-          # .config/lychee.toml, passed via --config so all excludes share one source. See
-          # that file for the per-host rationale.
-          args: "--no-progress --config .config/lychee.toml '**/*.md'"
+          # unverifiable from a PR) and the REUSE badge /info/ endpoint — live in lychee.toml
+          # (auto-discovered at the repo root) so all excludes share one source. See that file
+          # for the per-host rationale.
+          args: "--no-progress '**/*.md' '**/*.mdx'"
           fail: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

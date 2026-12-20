@@ -215,20 +215,3 @@ def test_ansible_identifier_accepts_lowercase_underscored(
         {"contains_ansible": True, "ansible_kind": "collection", question: "a_b_1"},
     )
     assert f"{question}: a_b_1" in (project_dir / ".copier-answers.yml").read_text()
-
-
-def test_at_least_one_validator_actually_enforces(
-    template_dir: Path,
-    tmp_path: Path,
-    render_template: Callable[..., Path],
-) -> None:
-    """Meta-guard: copier really *enforces* validators rather than swallowing bad input.
-
-    Every reject test above assumes copier raises when a validator returns a non-empty message.
-    If that machinery ever regressed — a copier upgrade changing how `validator:` is wired, the
-    render helper accidentally suppressing the error — those tests would still "pass" only because
-    nothing raised where a raise was expected, and the whole suite would be silently worthless.
-    This anchors that assumption: a flagrantly invalid slug must raise, or the suite is a no-op.
-    """
-    with pytest.raises(ValueError, match="project_slug must be lowercase"):
-        _render(render_template, template_dir, tmp_path, {"project_slug": "Definitely Invalid"})

@@ -33,9 +33,7 @@ dev = [
   "pytest-xdist>=3.8.0",
   "pyyaml>=6",
   "ruff>=0.12",
-  # ty is pre-1.0 and evolves quickly, so ">=0.0.1" is a permissive floor, not a meaningful one
-  # — Renovate keeps the resolved version current regardless.
-  "ty>=0.0.1",
+  "ty>=1.0.0",
   "validate-pyproject>=0.25",
 ]
 
@@ -71,28 +69,28 @@ source = ["tests", "scripts"]
 [tool.ruff]
 target-version = "py314"
 line-length = 100
-# The Claude Code guard hooks ship VERBATIM to generated projects, so they're not this repo's
-# own code to lint/format (and a future ruff rule mustn't redden a consumer's CI over shipped
-# code). The `**/.claude/hooks` glob matches at any depth, so one identical pattern covers a
-# generated project's `.claude/hooks` AND this dogfood repo's own template/.claude/hooks payload
-# copies — no `template/` entry (which a generated project could wrongly apply to a real one).
-extend-exclude = ["**/.claude/hooks"]
 
 [tool.ruff.format]
 docstring-code-format = true
 
 [tool.ruff.lint]
 extend-select = ["ALL"]
-ignore = ["D203", "D212", "D401", "COM812", "ISC001"]
+ignore = [
+  "D203",
+  "D212",
+  "D401",
+  "COM812",
+  "ISC001",
+  # hawkeye + reuse manage and enforce SPDX headers across the whole repo.
+  "CPY001",
+]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
-[tool.ruff.lint.flake8-copyright]
-# Also accept the SPDX header form (`SPDX-FileCopyrightText: © 2026 ...`) used on every file.
-notice-rgx = '(?i)Copyright(?:Text:)?\s+((?:\(C\)|©)\s+)?\d{4}((-|,\s)\d{4})*'
-
 [tool.ruff.lint.per-file-ignores]
+# Standalone agent hook scripts aren't an importable package (INP001).
+".agents/hooks/**" = ["INP001"]
 # CLI scripts print to the user (T201) and aren't an importable package (INP001).
 "scripts/**" = ["T201", "INP001"]
 # Tests use assert; the dir isn't an importable package.
