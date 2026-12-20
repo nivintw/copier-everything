@@ -101,8 +101,6 @@ jobs:
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           token: ${{ steps.app-token.outputs.token }}
-          config-file: .config/release-please-config.json
-          manifest-file: .config/.release-please-manifest.json
 
       # release-please's default changelog renderer normalizes EVERY issue reference in a
       # bundled commit (a `Refs #N`, a bare `#N`, anything) into a `closes #N` entry in the
@@ -133,7 +131,9 @@ jobs:
           # release-please format change — rather than letting auto-merge wrongly close a
           # merely-referenced issue. Matched with perl below (not grep -E, whose `\b` support
           # isn't portable), so `\b`/`[[:space:]]` behave the same everywhere.
-          close_ref='\b(clos(e|es|ed)|fix(es|ed)?|resolv(e|es|ed))\b:?[[:space:]]+(\[?#[0-9]|GH-[0-9]|[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]|https?://[^[:space:]]+/issues/[0-9])'
+          close_ref='(?x)
+            \b(clos(e|es|ed)|fix(es|ed)?|resolv(e|es|ed))\b:?[[:space:]]+
+            (\[?\#[0-9]|GH-[0-9]|[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\#[0-9]|https?://[^[:space:]]+/issues/[0-9])'
           # Capture jq's output first (not `jq | while`) so a jq failure trips set -e loudly
           # instead of being swallowed by the pipe (same rationale as the auto-merge step below).
           numbers="$(printf '%s' "$RELEASE_PRS" | jq -r '.[].number')"
@@ -144,7 +144,8 @@ jobs:
             # `#N` or `[#N]` reference to the non-keyword "refs". \b stops it mangling words like
             # "prefixes"; only a keyword+ref pair is touched, so the PR's own `([#N])` self-link
             # (no keyword) is left intact. Body passed via --body-file on stdin, never interpolated.
-            defused="$(printf '%s' "$body" | perl -0777 -pe 's/\b(clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))\b:?(\s+\[?#\d)/refs$2/gi')"
+            defused="$(printf '%s' "$body" | \
+              perl -0777 -pe 's/\b(clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))\b:?(\s+\[?#\d)/refs$2/gi')"
             if [ "$defused" != "$body" ]; then
               printf '%s' "$defused" | gh pr edit "$num" --body-file -
               echo "Defused closing keywords in Release PR #${num} (referenced issues won't auto-close on merge)."
@@ -155,8 +156,12 @@ jobs:
             # human instead of auto-closing a referenced issue. Checked with perl (grep -E's `\b`
             # isn't portable); perl exits 0 on a match. The pattern travels via the environment so
             # its own `/` characters can't break the match delimiter.
-            if printf '%s' "$defused" | CLOSE_REF="$close_ref" perl -0777 -ne 'exit($_ =~ /$ENV{CLOSE_REF}/i ? 0 : 1)'; then
-              echo "::error::Release PR #${num} still has a closing keyword before an issue reference after defusing (an unhandled form, or a release-please format change). Refusing to auto-merge and wrongly close a referenced issue — update the defuse step's regex." >&2
+            if CLOSE_REF="$close_ref" \
+              perl -0777 -ne 'exit($_ =~ /$ENV{CLOSE_REF}/i ? 0 : 1)' <<<"$defused"; then
+              printf '%s%s%s\n' \
+                "::error::Release PR #${num} still has a closing keyword before an issue reference " \
+                "after defusing (an unhandled form, or a release-please format change). Refusing to " \
+                "auto-merge and wrongly close a referenced issue — update the defuse step's regex." >&2
               exit 1
             fi
           done

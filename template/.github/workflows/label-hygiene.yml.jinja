@@ -82,7 +82,16 @@ jobs:
             exit 0
           fi
           # Exact-match (== / or) needs no regex engine.
-          matched="$(jq -r '.labels[].name | select(. == "status:triage" or . == "status:ready" or . == "status:in-progress" or . == "status:in-review" or . == "status:blocked")' <<<"$issue_json")"
+          matched="$(jq -r '
+            .labels[].name
+            | select(
+                . == "status:triage"
+                or . == "status:ready"
+                or . == "status:in-progress"
+                or . == "status:in-review"
+                or . == "status:blocked"
+              )
+          ' <<<"$issue_json")"
           if [ -z "$matched" ]; then
             echo "No status:* progression labels on issue #$ISSUE — nothing to do."
             exit 0

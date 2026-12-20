@@ -50,7 +50,7 @@ def test_pinned_value_fails_loudly_on_unreadable_file(template_dir: Path, tmp_pa
         pytest.skip("root bypasses file mode bits, so the file stays readable")
     script = template_dir / "scripts" / "refresh-binary-checksums.sh"
     unreadable = tmp_path / "wf.yml"
-    unreadable.write_text('TRIVY_VERSION: "1.2.3"\nTRIVY_SHA256: "' + "a" * 64 + '"\n')
+    unreadable.write_text('KUBECONFORM_VERSION: "1.2.3"\nKUBECONFORM_SHA256: "' + "a" * 64 + '"\n')
     unreadable.chmod(0o000)
     try:
         result = subprocess.run(  # noqa: S603

@@ -34,7 +34,7 @@ from copier import run_copy, run_update
 from copier.errors import DirtyLocalWarning
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from pathlib import Path
 
 # Two PEP 440-parseable tags (copier derives a template's version from git tags and ignores
@@ -130,7 +130,7 @@ class ThrowawayTemplate:
 
 
 @contextmanager
-def _suppress_dirty_local_warning() -> Iterator[None]:
+def _suppress_dirty_local_warning() -> Generator[None]:
     """Silence copier's ``DirtyLocalWarning`` for the duration of the block."""
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", category=DirtyLocalWarning)
@@ -165,21 +165,23 @@ def _archive_worktree_head(worktree_root: Path, dst: Path) -> None:
 
 
 def _append_migration(copier_yml: Path, command: list[str]) -> None:
-    """Append a ``_migrations`` block running ``command`` in copier's post-migration stage.
+    """Append a post-migration entry running ``command`` to ``copier.yml``'s ``_migrations``.
 
-    The default ``when`` (``_stage == 'after'``) fires the command once, after the update's files
-    are applied. ``command`` is JSON-encoded so it renders as a valid YAML flow sequence.
+    Inserts into an existing ``_migrations:`` list if present (so we never emit a duplicate
+    top-level YAML key), or appends a new ``_migrations:`` section otherwise. ``command`` is
+    JSON-encoded so it renders as a valid YAML flow sequence.
 
     Args:
         copier_yml: The throwaway template's ``copier.yml``.
         command: The argv list to run (e.g. ``["sh", "-c", "echo ..."]``).
     """
-    block = (
-        "\n_migrations:\n"
-        f"  - command: {json.dumps(command)}\n"
-        "    when: \"{{ _stage == 'after' }}\"\n"
-    )
-    copier_yml.write_text(copier_yml.read_text() + block)
+    entry = f"  - command: {json.dumps(command)}\n    when: \"{{{{ _stage == 'after' }}}}\"\n"
+    text = copier_yml.read_text()
+    marker = "\n_migrations:\n"
+    if marker in text:
+        copier_yml.write_text(text.replace(marker, marker + entry, 1))
+    else:
+        copier_yml.write_text(text + marker + entry)
 
 
 def build_two_version_template(

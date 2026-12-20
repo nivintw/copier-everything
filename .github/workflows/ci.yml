@@ -35,10 +35,29 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up uv (+ managed Python)
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Set up mise (tools from mise.toml)
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          enable-cache: true
+          # Match the fleet's 3-day release-age wait for jdx/mise (trust root for installed tools).
+          minimum_release_age: "3d"
+          # Avoid exporting mise.toml [env] into $GITHUB_ENV (CI doesn't need it).
+          env: false
+
+      - name: Cache uv downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: |
+            uv-${{ runner.os }}-
+
+      - name: Cache Bun downloads (for Starlight docs shapes)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('docs/bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
 
       - name: Cache prek hook environments
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -72,16 +91,17 @@ jobs:
 
       - name: Render every shape + run the full gate
         env:
-          # The rendered shapes' mise hooks resolve tool releases through the GitHub API.
+          # The rendered shapes' mise.toml installs additional CLIs (osv-scanner, trivy) via the
+          # GitHub API; authenticate so a cold cache doesn't hit the unauthenticated rate limit.
           GITHUB_TOKEN: ${{ github.token }}
-          # Fail closed when a toolchain prek downloads (mise itself, node, go) has no checksum.
+          # Fail closed when a toolchain prek downloads (python, node, go) has no checksum.
           PREK_DOWNLOAD_CHECKSUM_POLICY: required
-        run: tests/render-matrix.sh
+        run: mise run matrix
 
   # Lint the template repo's OWN files with the same prek hooks the generated projects use
   # (the applicable subset — see .pre-commit-config.yaml: no Python/SQL/etc. hooks here).
   # Licensing (hawkeye + reuse) DOES run on this repo's own files, governed by
-  # .config/licenserc.toml + REUSE.toml; the GENERATED files' licensing is covered separately by
+  # licenserc.toml + REUSE.toml; the GENERATED files' licensing is covered separately by
   # render-matrix. This is the dogfood gate for this repo.
   # actionlint + zizmor (offline) run as prek hooks; the online zizmor step adds the network
   # audits (known-vulnerable-actions, ref-confusion) that the offline hook can't do.
@@ -104,10 +124,29 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: scripts/check-binary-pins.sh "$BASE_SHA"
 
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Set up mise (tools from mise.toml)
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          enable-cache: true
+          # Match the fleet's 3-day release-age wait for jdx/mise (trust root for installed tools).
+          minimum_release_age: "3d"
+          # Avoid exporting mise.toml [env] into $GITHUB_ENV (CI doesn't need it).
+          env: false
+
+      - name: Cache uv downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+          restore-keys: |
+            uv-${{ runner.os }}-
+
+      - name: Cache Bun downloads (for Starlight docs shapes)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('docs/bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
 
       - name: Cache prek hook environments
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -124,34 +163,27 @@ jobs:
           # running them here is the check. zizmor runs online below (a superset of the hook's
           # offline pass); no-commit-to-branch is a local-only guard.
           SKIP: zizmor,no-commit-to-branch
-          # The mise hooks resolve tool releases through the GitHub API; authenticate so a cold
-          # cache doesn't hit the unauthenticated rate limit.
-          GITHUB_TOKEN: ${{ github.token }}
-          # Fail closed when a toolchain prek downloads (mise itself, node, go) has no checksum.
+          # Fail closed when a toolchain prek downloads (python, node, go) has no checksum.
           PREK_DOWNLOAD_CHECKSUM_POLICY: required
-        run: uvx prek@0.6.0 run --all-files
+        run: mise run gate
 
       - name: Audit workflows (zizmor — online, full coverage)
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: uvx zizmor@1.32.0 --no-progress .github/workflows
-
-      - name: Install helm (tests/test_helm_chart.py runs `helm template`; it skips without it)
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-        with:
-          # Same helm as the template's helm-lint hook pins through mise.
-          # renovate: datasource=github-releases depName=helm/helm
-          version: "v4.3.3"
+          GH_TOKEN: ${{ github.token }}
+          # renovate: datasource=pypi depName=zizmor
+          ZIZMOR_VERSION: "1.33.1"
+        run: uvx "zizmor@${ZIZMOR_VERSION}" --no-progress .github/workflows
 
       # This repo's own Python suite. `uv run` provisions the dev env (copier, pyjson5, pytest)
-      # from uv.lock; ruff/ty/pytest use the locked versions. The sync tests render the template
-      # (vcs_ref=HEAD) and compare against this repo's root, so they need the full checkout.
+      # from uv.lock; ruff/ty/pytest use the locked versions. helm (pinned in mise.toml) is
+      # already on PATH for tests/test_helm_chart.py. The sync tests render the template and
+      # compare against this repo's root, so they need the full checkout.
       - name: Lint, type-check + run the template's own test suite
         run: |
           uv run ruff check .
           uv run ruff format --check .
           uv run ty check .
-          uv run pytest
+          mise run test
 
   # Single required status check for branch protection. repo-management requires the context
   # "ci / lint-and-test" across every managed repo — the name produced when a caller job

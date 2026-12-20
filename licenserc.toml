@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: © 2026 Tyler Nivin
+# SPDX-License-Identifier: MIT
+
+# hawkeye (https://github.com/fast/hawkeye) maintains SPDX headers on THIS repo's own
+# files (run: `hawkeye format`, or `check`). The header text is templated from [props]
+# so year/holder/license live in one place. The template/ tree is excluded: its .jinja
+# files carry render-deliberate SPDX headers + EOF that hawkeye must not rewrite — reuse
+# covers them via REUSE.toml's override. Markdown carries an HTML-comment header (the
+# `xml` style rule below).
+
+[header]
+# REUSE-IgnoreStart — this file literally contains an SPDX-License-Identifier line; without
+# the guard, `reuse lint` tries to parse the placeholder below as a license.
+text = """
+SPDX-FileCopyrightText: © {{ props.inception_year }} {{ props.copyright_holder }}
+SPDX-License-Identifier: {{ props.spdx_license_identifier }}
+"""
+# REUSE-IgnoreEnd
+keywords = ["SPDX-"]
+
+[files]
+excludes = [
+  "LICENSE",
+  "LICENSES/**",
+  "uv.lock",
+  "**/*.json",
+  # renovate.json5 carries its own `//` SPDX header (reuse-verified); hawkeye has no json5 rule.
+  "**/*.json5",
+  # CODEOWNERS has no extension hawkeye maps; it carries its own `#` header (reuse-verified).
+  # Not present in this repo's own tree yet — nivintw/repo-management's automation adds one —
+  # kept ready for when it lands rather than dropped and re-added later.
+  "**/CODEOWNERS",
+  # The Copier template tree — its headers resolve at render time (see REUSE.toml).
+  "template/**",
+  # Licensed via REUSE.toml instead of an inline header: .gitignore files, the release-please
+  # managed CHANGELOG, Starlight docs content (a line-1 comment would break YAML frontmatter),
+  # Bun lockfile, and static graphic assets.
+  "**/.gitignore",
+  "CHANGELOG.md",
+  "docs/bun.lock",
+  "docs/public/**",
+  "docs/src/assets/**",
+  "docs/src/content/docs/**",
+]
+
+[git]
+ignore = "auto"
+
+[props]
+inception_year = 2026
+spdx_license_identifier = "MIT"
+copyright_holder = "Tyler Nivin"
+
+[[rules]]
+extensions = ["md"]
+style_out = "xml"
+
+# '#'-comment files hawkeye doesn't map by default.
+[[rules]]
+extensions = ["txt", "fish", "bats"]
+filenames = [".dockerignore"]
+style_out = "script"

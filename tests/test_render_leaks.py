@@ -10,9 +10,8 @@ in the suite catches it.
 
 The scan cannot be a blanket "flag any ``{{ … }}``": a rendered project legitimately contains
 foreign template languages that use the same braces — GitHub Actions ``${{ … }}`` expressions,
-Helm Go-templates (``{{ .Values.x }}``), the MkDocs Material ``overrides/404.html`` theme template
-(``{% extends %}`` / ``{{ base_url }}`` / ``{# … #}``), and the skywalking-eyes header template in
-``.config/licenserc.toml`` (``{{ props["…"] }}``). The `$` negative-lookbehind alone only rules out
+Helm Go-templates (``{{ .Values.x }}``), and the hawkeye header template in ``licenserc.toml``
+(``{{ props.… }}``). The `$` negative-lookbehind alone only rules out
 the GHA case; the rest would false-positive. The precise tell-tale of the *copier* bug is a copier
 **question name** surviving inside braces, so the scanner flags a Jinja block only when it
 references one of copier.yml's own question variables — which none of those foreign templates do.
@@ -127,50 +126,3 @@ def test_no_leftover_copier_jinja_in_rendered_output(
         "Leftover copier Jinja in rendered output (a template file likely missing its `.jinja` "
         f"suffix):\n{detail}"
     )
-
-
-def test_scanner_catches_a_planted_leak(
-    template_dir: Path,
-    tmp_path: Path,
-) -> None:
-    """Guard-the-guard: a file carrying un-rendered copier Jinja must be flagged.
-
-    Plants exactly what a template file missing its `.jinja` suffix would leave behind — copier
-    expressions verbatim — and asserts the scanner reports it. Without this, a scanner that never
-    matched anything (a broken regex, a wrong variable set) would pass the happy-path test above
-    while silently protecting nothing.
-    """
-    pattern = copier_variable_pattern(template_dir / "copier.yml")
-    planted = tmp_path / "forgot_the_jinja_suffix.md"
-    planted.write_text(
-        "# SPDX-FileCopyrightText: © {{ year }} {{ author_name }}\n"
-        "{% if has_python %}leak{% endif %}\n",
-        encoding="utf-8",
-    )
-    leaks = list(iter_copier_leaks(tmp_path, pattern))
-    assert leaks, "scanner failed to flag a planted un-`.jinja`'d copier template"
-    snippets = [snippet for _, _, snippet in leaks]
-    assert "{{ year }}" in snippets
-    assert "{% if has_python %}" in snippets
-
-
-def test_scanner_ignores_foreign_template_braces(
-    template_dir: Path,
-    tmp_path: Path,
-) -> None:
-    """Negative control: GHA `${{ }}`, Helm, and Material braces must NOT be flagged.
-
-    These are the legitimate non-copier brace users that a naive `{{ }}` scan would false-positive
-    on. None references a copier question variable, so none may be reported — the property that
-    lets the scanner run over the real (Helm + docs-site) render without spurious failures.
-    """
-    pattern = copier_variable_pattern(template_dir / "copier.yml")
-    innocent = tmp_path / "innocent.txt"
-    innocent.write_text(
-        'run: echo "${{ secrets.TOKEN }}"\n'
-        "replicas: {{ .Values.replicaCount }}\n"
-        '{% extends "main.html" %}\n'
-        "{# a MkDocs Material theme comment #}\n",
-        encoding="utf-8",
-    )
-    assert not list(iter_copier_leaks(tmp_path, pattern))

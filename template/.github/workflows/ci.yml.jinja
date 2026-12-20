@@ -7,9 +7,9 @@
 #   - main.yml  (on: push to main)  → this gate, THEN a release-please stage.
 # Defining the gate once means both pipelines run the exact same checks.
 #
-# Every prek hook self-bootstraps its pinned env (see .pre-commit-config.yaml), so the gate
-# here is the same `prek run` as local. Tools installed below back only the steps that run
-# outside prek.
+# Every prek hook self-bootstraps its pinned env (see .pre-commit-config.yaml), while
+# repo-level CLIs are installed from mise.toml via jdx/mise-action — so the gate here
+# runs the same `mise run gate` as local.
 
 name: ci
 
@@ -71,8 +71,9 @@ jobs:
             echo "::error::Checkout is shallow — gitleaks would scan only partial history. Ensure fetch-depth: 0."
             exit 1
           fi
+          base_url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            "${base_url}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
             -o "$RUNNER_TEMP/gitleaks.tar.gz"
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
           tar -xz -C "$RUNNER_TEMP" -f "$RUNNER_TEMP/gitleaks.tar.gz" gitleaks
@@ -97,12 +98,27 @@ jobs:
           BASE_SHA: ${{ '{{' }} github.event.pull_request.base.sha {{ '}}' }}
         run: scripts/check-binary-pins.sh "$BASE_SHA"
 
-      - name: Set up uv (+ managed Python)
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Set up mise (tools from mise.toml)
+        if: inputs.skip-quality-gate != true
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          enable-cache: true
-
+          # Match the fleet's 3-day release-age wait for jdx/mise (trust root for installed tools).
+          minimum_release_age: "3d"
+          # Avoid exporting mise.toml [env] into $GITHUB_ENV before downstream steps (e.g. App
+          # token minting) run.
+          env: false
+{% if has_python %}
+      - name: Cache uv downloads
+        if: inputs.skip-quality-gate != true
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ '{{' }} runner.os {{ '}}' }}-${{ '{{' }} hashFiles('uv.lock') {{ '}}' }}
+          restore-keys: |
+            uv-${{ '{{' }} runner.os {{ '}}' }}-
+{% endif %}
       - name: Cache prek hook environments
+        if: inputs.skip-quality-gate != true
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/prek
@@ -111,24 +127,7 @@ jobs:
           # env (not all of them) — matters more now there are more, oftener-bumped hooks.
           restore-keys: |
             prek-
-{% if include_docker %}
-      - name: Install trivy (backs the trivy image scan below; the prek hooks bring their own)
-        if: inputs.skip-quality-gate != true
-        env:
-          # renovate: datasource=github-releases depName=aquasecurity/trivy
-          TRIVY_VERSION: "0.77.0"
-          # SHA256 of trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz — refreshed with the version
-          # by scripts/refresh-binary-checksums.sh (run as a Renovate postUpgradeTask).
-          TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"  # gitleaks:allow
-        run: |
-          set -euo pipefail
-          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
-            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
-            -o "$RUNNER_TEMP/trivy.tar.gz"
-          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
-          tar -xz -C "$RUNNER_TEMP" -f "$RUNNER_TEMP/trivy.tar.gz" trivy
-          echo "$RUNNER_TEMP" >>"$GITHUB_PATH"
-{% endif %}{% if include_terraform %}
+{% if include_terraform %}
       - name: Set up Terraform (backs the terraform_fmt/validate prek hooks)
         if: inputs.skip-quality-gate != true
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
@@ -139,14 +138,6 @@ jobs:
       - name: Set up tflint (backs the terraform_tflint prek hook)
         if: inputs.skip-quality-gate != true
         uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
-{% endif %}{% if include_helm %}
-      - name: Set up Helm (backs the kubeconform step below; the helm-lint hook brings its own)
-        if: inputs.skip-quality-gate != true
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-        with:
-          # Same helm as the helm-lint hook's mise pin, so lint and `helm template` agree.
-          # renovate: datasource=github-releases depName=helm/helm
-          version: "v4.3.3"
 {% endif %}{% if has_ansible %}
       - name: Find this owner's GitHub repos that requirements.yml pulls
         # The token below is scoped to exactly these repos, so it can't read anything else.
@@ -167,7 +158,10 @@ jobs:
         # above, used by the next step alone. Skipped when there are none or the App isn't
         # configured (public content still installs; a private dependency then fails loudly).
         id: deps-token
-        if: inputs.skip-quality-gate != true && steps.deps.outputs.names != '' && vars.CI_CLIENT_ID != ''
+        if: >-
+          inputs.skip-quality-gate != true &&
+          steps.deps.outputs.names != '' &&
+          vars.CI_CLIENT_ID != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ '{{' }} vars.CI_CLIENT_ID {{ '}}' }}
@@ -206,12 +200,9 @@ jobs:
           # hook (token-free local gate) and is SKIP'd here so CI runs the FULL online audit
           # as the dedicated step below instead.
           SKIP: no-commit-to-branch,zizmor
-          # The mise hooks resolve tool releases through the GitHub API; authenticate so a cold
-          # cache doesn't hit the unauthenticated rate limit.
-          GITHUB_TOKEN: ${{ '{{' }} github.token {{ '}}' }}
-          # Fail closed when a toolchain prek downloads (mise itself, node, go) has no checksum.
+          # Fail closed when a toolchain prek downloads (python, node, go) has no checksum.
           PREK_DOWNLOAD_CHECKSUM_POLICY: required
-        run: uvx prek@0.6.0 run --all-files
+        run: mise run gate
 
       - name: Audit workflows for security issues (zizmor, online)
         if: inputs.skip-quality-gate != true
@@ -227,7 +218,7 @@ jobs:
 {% if 'pytest' in test_frameworks %}
       - name: Tests (pytest)
         if: inputs.skip-quality-gate != true
-        run: uv run pytest
+        run: {% if 'bats' in test_frameworks %}uv run pytest{% else %}mise run test{% endif %}
 {% endif %}{% if 'bats' in test_frameworks %}
       - name: Shell tests (bats)
         if: inputs.skip-quality-gate != true
@@ -262,15 +253,16 @@ jobs:
         # Image-layer CVE scan — needs a *built* image, so it runs here, not in the prek gate
         # (which only scans the Dockerfile via `trivy config`). --ignore-unfixed skips
         # base-image CVEs with no available fix (keeps the gate actionable); HIGH/CRITICAL
-        # only. trivy is already on PATH (installed above).
+        # only. trivy is pinned in mise.toml and installed by jdx/mise-action above.
         run: |
           docker build -t {{ project_slug }}:ci .
           trivy image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL {{ project_slug }}:ci
 {% endif %}{% if include_helm %}
       - name: Validate rendered manifests (kubeconform)
         if: inputs.skip-quality-gate != true
-        # `helm lint` runs in the prek gate; kubeconform validates the rendered manifests
-        # against upstream Kubernetes schemas (a network fetch), so it runs here.
+        # `helm lint` runs in the prek gate (helm is pinned in mise.toml and installed above);
+        # kubeconform validates the rendered manifests against upstream Kubernetes schemas (a
+        # network fetch), so it runs here.
         # -ignore-missing-schemas: a CRD/Custom Resource the chart adds has no upstream schema;
         # skip those rather than fail (a valid manifest shouldn't redden CI). -strict still
         # rejects unknown fields on the built-in kinds it does know.
@@ -282,12 +274,14 @@ jobs:
           KUBECONFORM_SHA256: "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883"  # gitleaks:allow
         run: |
           set -euo pipefail
+          base_url="https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}"
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60 \
-            "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            "${base_url}/kubeconform-linux-amd64.tar.gz" \
             -o "$RUNNER_TEMP/kubeconform.tar.gz"
           echo "${KUBECONFORM_SHA256}  $RUNNER_TEMP/kubeconform.tar.gz" | sha256sum -c -
           tar -xz -C "$RUNNER_TEMP" -f "$RUNNER_TEMP/kubeconform.tar.gz" kubeconform
-          helm template helm/{{ project_slug }} | "$RUNNER_TEMP/kubeconform" -strict -ignore-missing-schemas -summary
+          helm template helm/{{ project_slug }} | \
+            "$RUNNER_TEMP/kubeconform" -strict -ignore-missing-schemas -summary
 {% endif %}{% if ansible_role_based %}
       - name: Molecule test (converge · idempotence · verify)
         if: inputs.skip-quality-gate != true

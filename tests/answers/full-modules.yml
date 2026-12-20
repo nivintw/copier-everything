@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 # Shape: a package with every module enabled (terraform + docker + helm + sql + ansible) —
-# exercises the module scaffolding's REUSE/header compliance, the helm check-yaml exclusion,
+# exercises the module scaffolding's REUSE/header compliance, the helm yamllint exclusion,
 # and the Python + Ansible-collection combination (release-please bumps both pyproject and
 # galaxy.yml; ansible-lint runs alongside the Python gate).
 project_name: Full Modules

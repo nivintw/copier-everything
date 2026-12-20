@@ -1,0 +1,87 @@
+---
+title: copier-everything
+description: A Copier template that scaffolds any project with a strong, language-agnostic quality baseline and decoupled, opt-in modules.
+template: splash
+hero:
+  tagline: Clone the spine, snap on the parts. A language-agnostic quality baseline with decoupled Python, Ansible, docs, and infra modules.
+  actions:
+    - text: Usage & Adoption
+      link: /copier-everything/usage/
+      icon: right-arrow
+    - text: Template Questions
+      link: /copier-everything/questions/
+      variant: minimal
+      icon: list-format
+---
+
+import { CardGrid, LinkCard } from "@astrojs/starlight/components";
+
+## Quick start
+
+You need [mise](https://mise.jdx.dev/) and [uv](https://docs.astral.sh/uv/) (which provides `uvx`). No global install of Copier is required.
+
+```bash
+uvx copier copy --trust https://github.com/nivintw/copier-everything path/to/new-project
+```
+
+Copier asks the [template questions](/copier-everything/questions/), renders the project, and — because `--trust` lets the post-copy tasks run (and unless you opt out) — initializes a git repo, trusts `mise.toml`, installs pinned CLIs, runs `uv sync` / `bun install --cwd docs`, makes the first commit, and installs the `prek` hooks. Omit `--trust` and Copier prints those steps to run by hand.
+
+Later, pull template improvements into that project:
+
+```bash
+cd path/to/new-project
+uvx copier update --trust
+```
+
+:::tip[Adopting an existing repo?]
+Answer **no** to *"initialize a fresh git repo"* and follow the [adoption guide](/copier-everything/usage/#adopting-into-an-existing-repo) — `copier-everything` can layer its baseline onto a repo you already have.
+:::
+
+## Explore the template
+
+<CardGrid>
+  <LinkCard
+    title="Quality baseline"
+    description="Always on: mise.toml, prek hooks, REUSE licensing, Conventional Commits + release-please, hardened CI, Renovate, and security scanning."
+    href="/copier-everything/baseline/"
+  />
+  <LinkCard
+    title="Template questions"
+    description="Every copier.yml question: what it asks, its type and default, and what it drives in the generated project."
+    href="/copier-everything/questions/"
+  />
+  <LinkCard
+    title="Modules & levers"
+    description="Opt-in Python, Ansible, Astro Starlight docs, Terraform, Docker, Helm, SQL (+ dbt), and Dev Container scaffolding."
+    href="/copier-everything/modules/"
+  />
+  <LinkCard
+    title="Usage & adoption"
+    description="The copier copy / update flow, canonical project shapes, and how to adopt the template into an existing repo."
+    href="/copier-everything/usage/"
+  />
+  <LinkCard
+    title="Design model"
+    description="The levers model, canonical shapes, and the trade-offs behind the template."
+    href="/copier-everything/design/"
+  />
+  <LinkCard
+    title="GitHub repository"
+    description="Issues, releases, and template source. Pin a release with copier copy --vcs-ref vX.Y.Z."
+    href="https://github.com/nivintw/copier-everything"
+  />
+</CardGrid>
+
+## What every project gets
+
+| Area | What you get |
+| --- | --- |
+| Toolchain | `mise.toml` pins repo-level CLIs (`prek`, `uv`, `bun`, `hawkeye`, `taplo`, plus module CLIs) and standard tasks (`setup`, `test`, `gate`, `check`, `docs:*`) identically locally and in CI. |
+| Quality gate | A `prek` (pre-commit) hook set — formatting, linting, git hygiene, shell/YAML/TOML checks — run identically locally and in CI via `mise run gate`. |
+| Licensing | [REUSE](https://reuse.software/)-compliant SPDX headers, enforced by `hawkeye` + `reuse lint`. |
+| Releases | Conventional Commits enforced by commitizen; automated versioning, changelog, and tags via `release-please`. |
+| CI | A reusable, hardened GitHub Actions gate; SHA-pinned and checksum-verified third-party binaries. |
+| Dependencies | Renovate keeps actions, hooks, `mise.toml` CLIs, and `docs/bun.lock` current. |
+| Security | gitleaks (secrets), zizmor (workflow audit), plus osv-scanner / trivy when the relevant modules are on. |
+
+See the [quality baseline reference](/copier-everything/baseline/) for the full picture.

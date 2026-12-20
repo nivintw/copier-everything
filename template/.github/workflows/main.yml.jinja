@@ -9,8 +9,8 @@
 # same mechanism):
 #   1. On push to main, release-please scans Conventional Commits since the last release
 #      and maintains one Release PR per package that bumps that package's version
-#      (.config/.release-please-manifest.json, mirrored into the version-of-record via
-#      .config/release-please-config.json's extra-files) + CHANGELOG.md.
+#      (.release-please-manifest.json, mirrored into the version-of-record via
+#      release-please-config.json's extra-files) + CHANGELOG.md.
 #   2. Every open Release PR is auto-merged (`--auto --rebase`) once its required checks
 #      pass, so releases are continuous; release-please then cuts each package's `vX.Y.Z`
 #      tag + GitHub Release.
@@ -55,10 +55,12 @@ jobs:
     # gate when it lands on main — the ci job still succeeds, so `needs: ci` and the release
     # job are unaffected. Scope to `push` (head_commit is absent on workflow_dispatch, which
     # then runs the full gate) and anchor on release-please's exact bump-commit prefix
-    # (`chore(main): release ` — scope + colon-space, so the value must be quoted) so an
-    # innocent human commit like `chore: release notes cleanup` doesn't skip the gate.
+    # (`chore(main): release ` — scope + colon-space, folded scalar avoids YAML mapping
+    # parsing) so an innocent human commit like `chore: release notes cleanup` doesn't skip the gate.
     with:
-      skip-quality-gate: "${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(main): release ') }}"
+      skip-quality-gate: >-
+        ${{ github.event_name == 'push'
+        && startsWith(github.event.head_commit.message, 'chore(main): release ') }}
 
   # Guard: the release job needs the App's Client ID + private key. A secret can't be read
   # in a job-level `if:`, so a step (which CAN see them) reports whether BOTH are present,
@@ -104,11 +106,9 @@ jobs:
 
       - name: Run release-please (Release PRs, tags, releases)
         id: release
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           token: ${{ steps.app-token.outputs.token }}
-          config-file: .config/release-please-config.json
-          manifest-file: .config/.release-please-manifest.json
 
       # release-please's default changelog renderer normalizes EVERY issue reference in a
       # bundled commit (a `Refs #N`, a bare `#N`, anything) into a `closes #N` entry in the
@@ -139,7 +139,9 @@ jobs:
           # release-please format change — rather than letting auto-merge wrongly close a
           # merely-referenced issue. Matched with perl below (not grep -E, whose `\b` support
           # isn't portable), so `\b`/`[[:space:]]` behave the same everywhere.
-          close_ref='\b(clos(e|es|ed)|fix(es|ed)?|resolv(e|es|ed))\b:?[[:space:]]+(\[?#[0-9]|GH-[0-9]|[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]|https?://[^[:space:]]+/issues/[0-9])'
+          close_ref='(?x)
+            \b(clos(e|es|ed)|fix(es|ed)?|resolv(e|es|ed))\b:?[[:space:]]+
+            (\[?\#[0-9]|GH-[0-9]|[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\#[0-9]|https?://[^[:space:]]+/issues/[0-9])'
           # Capture jq's output first (not `jq | while`) so a jq failure trips set -e loudly
           # instead of being swallowed by the pipe (same rationale as the auto-merge step below).
           numbers="$(printf '%s' "$RELEASE_PRS" | jq -r '.[].number')"
@@ -150,7 +152,8 @@ jobs:
             # `#N` or `[#N]` reference to the non-keyword "refs". \b stops it mangling words like
             # "prefixes"; only a keyword+ref pair is touched, so the PR's own `([#N])` self-link
             # (no keyword) is left intact. Body passed via --body-file on stdin, never interpolated.
-            defused="$(printf '%s' "$body" | perl -0777 -pe 's/\b(clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))\b:?(\s+\[?#\d)/refs$2/gi')"
+            defused="$(printf '%s' "$body" | \
+              perl -0777 -pe 's/\b(clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed))\b:?(\s+\[?#\d)/refs$2/gi')"
             if [ "$defused" != "$body" ]; then
               printf '%s' "$defused" | gh pr edit "$num" --body-file -
               echo "Defused closing keywords in Release PR #${num} (referenced issues won't auto-close on merge)."
@@ -161,8 +164,12 @@ jobs:
             # human instead of auto-closing a referenced issue. Checked with perl (grep -E's `\b`
             # isn't portable); perl exits 0 on a match. The pattern travels via the environment so
             # its own `/` characters can't break the match delimiter.
-            if printf '%s' "$defused" | CLOSE_REF="$close_ref" perl -0777 -ne 'exit($_ =~ /$ENV{CLOSE_REF}/i ? 0 : 1)'; then
-              echo "::error::Release PR #${num} still has a closing keyword before an issue reference after defusing (an unhandled form, or a release-please format change). Refusing to auto-merge and wrongly close a referenced issue — update the defuse step's regex." >&2
+            if CLOSE_REF="$close_ref" \
+              perl -0777 -ne 'exit($_ =~ /$ENV{CLOSE_REF}/i ? 0 : 1)' <<<"$defused"; then
+              printf '%s%s%s\n' \
+                "::error::Release PR #${num} still has a closing keyword before an issue reference " \
+                "after defusing (an unhandled form, or a release-please format change). Refusing to " \
+                "auto-merge and wrongly close a referenced issue — update the defuse step's regex." >&2
               exit 1
             fi
           done
@@ -208,7 +215,10 @@ jobs:
             # literal string, so it'd alternate ',' and ' ' across 3+ items — join on a single
             # char first, then widen it to ", ".
             pr_list="$(echo "$numbers" | sed 's/^/#/' | paste -sd, - | sed 's/,/, /g')"
-            echo "::warning::Auto-merge is off for ${GH_REPO}, so Release PR(s) ${pr_list} were left open (merge manually once ready). Enable 'Allow auto-merge' + 'Allow rebase merging' and require a status check on main to automate this."
+            printf '%s%s%s\n' \
+              "::warning::Auto-merge is off for ${GH_REPO}, so Release PR(s) ${pr_list} were left " \
+              "open (merge manually once ready). Enable 'Allow auto-merge' + 'Allow rebase merging' " \
+              "and require a status check on main to automate this."
             exit 0
           fi
           for num in $numbers; do
@@ -269,7 +279,13 @@ jobs:
           # just-orphaned PR simply isn't caught this run and converges on a later one rather
           # than being misclassified. Plain assignment again so a jq failure trips `set -e`.
           candidates="$(printf '%s' "$prs_json" | jq -r --arg app "${CI_APP_SLUG}[bot]" \
-            '.[] | select(.author.login == $app and (.labels[]?.name == "autorelease: pending") and .mergeStateStatus == "DIRTY") | .number')"
+            '.[]
+            | select(
+                .author.login == $app
+                and (.labels[]?.name == "autorelease: pending")
+                and .mergeStateStatus == "DIRTY"
+              )
+            | .number')"
           if [ -z "$candidates" ]; then
             echo "No stranded Release PRs found."
             exit 0
@@ -301,26 +317,46 @@ jobs:
             # guard both null and "" on EACH field before falling through, or a `login: null,
             # email: ""` human commit would collapse to "" and be misread as bot-only.
             non_bot_logins="$(printf '%s' "$commits_json" | jq -r --arg app "${CI_APP_SLUG}[bot]" \
-              'if .commits == null or (.commits | length) == 0 then "unknown-authors (commits field missing or empty in API response)" elif any(.commits[]; (.authors // []) | length == 0) then "unknown-authors (a commit is missing author data)" else ([.commits[].authors[]? | select(.login != $app) | ((.login | select(. != null and . != "")) // (.email | select(. != null and . != "")) // .name // "unknown-author")] | unique | join(", ")) end')"
+              'if .commits == null or (.commits | length) == 0 then
+                "unknown-authors (commits field missing or empty in API response)"
+              elif any(.commits[]; (.authors // []) | length == 0) then
+                "unknown-authors (a commit is missing author data)"
+              else
+                [
+                  .commits[].authors[]?
+                  | select(.login != $app)
+                  | ((.login | select(. != null and . != ""))
+                    // (.email | select(. != null and . != ""))
+                    // (.name | select(. != null and . != ""))
+                    // "unknown-author")
+                ] | unique | join(", ")
+              end')"
             if [ -n "$non_bot_logins" ]; then
               # Strip CR/LF from the (attacker-influenceable) author string before echoing it
               # into a ::warning:: — a forged commit author name containing a newline could
               # otherwise inject spurious GitHub Actions workflow-command annotations (log spoof).
               non_bot_logins="${non_bot_logins//[$'\r\n']/ }"
-              echo "::warning::Release PR #${num} is DIRTY but carries a commit from ${non_bot_logins} (not just ${CI_APP_SLUG}[bot]) — leaving it open rather than auto-closing, since that would discard those commits. Resolve the conflict manually."
+              printf '%s%s%s\n' \
+                "::warning::Release PR #${num} is DIRTY but carries a commit from ${non_bot_logins} " \
+                "(not just ${CI_APP_SLUG}[bot]) — leaving it open rather than auto-closing, since " \
+                "that would discard those commits. Resolve the conflict manually."
               continue
             fi
             echo "Closing stranded Release PR #${num} (DIRTY against current main)."
             # Tolerate ONLY the expected race (someone/something else already closed or
             # merged it between the list above and this close) so one benign race doesn't
             # abort the rest of the batch; every other failure still reddens the job.
-            if ! gh pr close "$num" --comment "Closing — this Release PR's manifest edit now conflicts with main after another same-cycle Release PR merged first. release-please will regenerate this PR from a fresh main next time it runs for this component."; then
+            close_comment="Closing — this Release PR's manifest edit now conflicts with main after "
+            close_comment+="another same-cycle Release PR merged first. release-please will "
+            close_comment+="regenerate this PR from a fresh main next time it runs for this component."
+            if ! gh pr close "$num" --comment "$close_comment"; then
               if ! state="$(gh pr view "$num" --json state --jq '.state')"; then
                 echo "::error::Could not verify state of PR #${num} after the close attempt above failed." >&2
                 exit 1
               fi
               if [ "$state" = "CLOSED" ] || [ "$state" = "MERGED" ]; then
-                echo "::notice::PR #${num} was already $(printf '%s' "$state" | tr '[:upper:]' '[:lower:]') before this step could close it — skipping."
+                state_lc="$(printf '%s' "$state" | tr '[:upper:]' '[:lower:]')"
+                echo "::notice::PR #${num} was already ${state_lc} before this step could close it — skipping."
                 continue
               fi
               echo "::error::Failed to close stranded Release PR #${num} for an unexpected reason." >&2

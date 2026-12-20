@@ -9,7 +9,7 @@
 # lands in Renovate's own commit); run it by hand after a manual version bump.
 #
 # Two pin classes, one refresh model:
-#   *_SHA256 — asset-bearing tools (trivy/kubeconform/gitleaks). Pins the SHA256 of the
+#   *_SHA256 — asset-bearing tools (kubeconform/gitleaks). Pins the SHA256 of the
 #     published release asset, read from the checksum file each upstream publishes.
 #   *_COMMIT — asset-less tools (bats), installed from a git tag with NO downloadable release
 #     asset to hash. There's nothing to SHA256, so we pin the git commit id that v${VERSION}'s
@@ -57,10 +57,10 @@ if [ -n "$BASE_REF" ] && ! git rev-parse --verify --quiet "${BASE_REF}^{commit}"
 fi
 
 # The asset-bearing release binaries CI installs by hand, each pinned by a SHA256 of its
-# published asset, read from the checksum file each upstream publishes. (The tools that back
-# prek hooks — hawkeye, taplo, osv-scanner, helm — are installed by prek's `language: mise`,
-# so they carry no pin here.)
-SHA256_TOOLS=(TRIVY KUBECONFORM GITLEAKS)
+# published asset, read from the checksum file each upstream publishes. (The CLIs managed by
+# mise.toml — prek, uv, hawkeye, taplo, osv-scanner, trivy, helm — are installed via
+# jdx/mise-action and carry no pin here.)
+SHA256_TOOLS=(KUBECONFORM GITLEAKS)
 # Asset-less tools installed from a git tag, pinned by the commit id the tag points at (there's
 # no release asset to hash). See the *_COMMIT note in the header.
 COMMIT_TOOLS=(BATS)
@@ -75,10 +75,6 @@ fetch_sha() { # <TOOL> <version> -> bare hex digest on stdout
   # doesn't abort the whole refresh — mirrors the pinned-binary installs in ci.yml.
   local -a retry=(--retry 5 --retry-all-errors --retry-delay 2 --retry-max-time 60)
   case "$tool" in
-  TRIVY)
-    curl -fsSL "${retry[@]}" "https://github.com/aquasecurity/trivy/releases/download/v${version}/trivy_${version}_checksums.txt" |
-      awk -v a="trivy_${version}_Linux-64bit.tar.gz" '$2 == a {print $1}'
-    ;;
   KUBECONFORM)
     curl -fsSL "${retry[@]}" "https://github.com/yannh/kubeconform/releases/download/v${version}/CHECKSUMS" |
       awk '$2 == "kubeconform-linux-amd64.tar.gz" {print $1}'
@@ -284,7 +280,7 @@ refresh_pin() { # <file> <TOOL> <suffix> <fetch_fn> <valid-regex> <label>
     # equality against one arbitrarily-chosen version, so a tool pinned at different versions in
     # two files at base can't let a same-version tamper in the OTHER file slip through.
     base_versions="$(tool_versions_at_base "$tool" "$BASE_REF")"
-    if printf '%s\n' "$base_versions" | grep -qxF "$version"; then
+    if grep -qxF "$version" <<<"$base_versions"; then
       echo "TAMPER ALERT: ${tool} ${version} in ${file}: pinned ${label} ${old_pin} != upstream" >&2
       echo "  ${new_pin}, but the version is unchanged vs ${BASE_REF}. Refusing to auto-update —" >&2
       echo "  investigate the upstream release (a fixed tag's asset/commit should never change)." >&2

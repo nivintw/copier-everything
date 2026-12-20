@@ -1,0 +1,36 @@
+// SPDX-FileCopyrightText: © {{ year }} {{ author_name }}
+// SPDX-License-Identifier: {{ license }}
+
+// @ts-check
+import { defineConfig } from "astro/config";
+import starlight from "@astrojs/starlight";
+
+// https://astro.build/config
+export default defineConfig({
+  site: "https://{{ repo_owner | lower }}.github.io",
+  base: "/{{ repo_name }}",
+  integrations: [
+    starlight({
+      title: {{ project_name | tojson }},
+      description: {{ (project_description or project_name) | tojson }},
+      favicon: "/favicon.svg",
+      logo: {
+        src: "./src/assets/logo.svg",
+        alt: {{ project_name | tojson }},
+      },
+      social: [
+        {
+          icon: "github",
+          label: "GitHub",
+          href: "https://github.com/{{ repo_owner }}/{{ repo_name }}",
+        },
+      ],
+      editLink: {
+        baseUrl: "https://github.com/{{ repo_owner }}/{{ repo_name }}/edit/main/docs/",
+      },
+      lastUpdated: true,
+      customCss: ["./src/styles/custom.css"],
+      sidebar: [{ label: "Overview", link: "/" }],
+    }),
+  ],
+});

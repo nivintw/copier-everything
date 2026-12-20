@@ -8,7 +8,7 @@
 // reads, and they apply after default.json5's, so they win where both match.
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
-  extends: ["github>nivintw/repo-management//renovate/default.json5#v5.0.0"],
+  extends: ["github>nivintw/repo-management//renovate/default.json5#v5.1.0"],
   packageRules: [
     // The pins inside template/**/*.jinja are found by the regex managers below, not by the
     // built-in managers default.json5 groups by, so put them in the same ecosystem groups and
@@ -53,10 +53,6 @@
     {
       description: "Run the checksum refresh over the template's generated workflows too.",
       matchPackageNames: [
-        "aquasecurity/trivy",
-        "google/osv-scanner",
-        "korandoru/hawkeye",
-        "tamasfe/taplo",
         "yannh/kubeconform",
         "bats-core/bats-core",
         "gitleaks/gitleaks",
@@ -68,18 +64,58 @@
       },
     },
     {
-      description: "The template's own repo-management pins (its shim's preset tag and its caller's reusable-workflow pin) move with the root's, in default.json5's no-wait group, so a generated project starts on the same release as this repo.",
+      description: "The template's own repo-management pins (its shim's preset tag and its reusable-workflow callers) move with the root's, in default.json5's no-wait group, so a generated project starts on the same release as this repo.",
       matchManagers: ["custom.regex"],
-      matchFileNames: ["template/.github/renovate.json5.jinja", "template/.github/workflows/renovate.yml.jinja"],
+      matchFileNames: ["template/.github/renovate.json5.jinja", "template/.github/workflows/**"],
       matchPackageNames: ["nivintw/repo-management"],
       groupName: "nivintw/repo-management shared Renovate config",
       minimumReleaseAge: null,
     },
+    // Native mise uses bare/prefixed depNames ("bun", "aqua:helm/helm", "github:fast/hawkeye")
+    // while the regex managers for template/mise.toml.jinja resolve the underlying GitHub repos
+    // ("oven-sh/bun", "helm/helm", "fast/hawkeye"). Group each shared tool across both files so
+    // Renovate never opens a one-sided PR that fails tests/test_synced_files.py::test_mise_toml.
     {
-      description: "trivy keeps default.json5's own group in the template too (the pre-commit rule above would otherwise claim its hook pins): a grouped branch runs postUpgradeTasks from its first update, so in a larger group the TRIVY_SHA256 refresh is skipped.",
-      matchDatasources: ["github-releases"],
-      matchPackageNames: ["aquasecurity/trivy"],
-      groupName: "trivy",
+      description: "Keep shared bun pin synced between mise.toml and template/mise.toml.jinja.",
+      matchFileNames: ["mise.toml", "template/mise.toml.jinja"],
+      matchPackageNames: ["bun", "oven-sh/bun"],
+      groupName: "mise: bun",
+    },
+    {
+      description: "Keep shared prek pin synced between mise.toml and template/mise.toml.jinja.",
+      matchFileNames: ["mise.toml", "template/mise.toml.jinja"],
+      matchPackageNames: ["prek", "j178/prek"],
+      groupName: "mise: prek",
+    },
+    {
+      description: "Keep shared uv pin synced between mise.toml and template/mise.toml.jinja.",
+      matchFileNames: ["mise.toml", "template/mise.toml.jinja"],
+      matchPackageNames: ["uv", "astral-sh/uv"],
+      groupName: "mise: uv",
+    },
+    {
+      description: "Keep shared helm pin synced between mise.toml and template/mise.toml.jinja.",
+      matchFileNames: ["mise.toml", "template/mise.toml.jinja"],
+      matchPackageNames: ["aqua:helm/helm", "helm/helm"],
+      groupName: "mise: helm",
+    },
+    {
+      description: "Keep shared taplo pin synced between mise.toml and template/mise.toml.jinja.",
+      matchFileNames: ["mise.toml", "template/mise.toml.jinja"],
+      matchPackageNames: ["aqua:tamasfe/taplo", "tamasfe/taplo"],
+      groupName: "mise: taplo",
+    },
+    {
+      description: "Keep shared hawkeye pin synced between mise.toml and template/mise.toml.jinja.",
+      matchFileNames: ["mise.toml", "template/mise.toml.jinja"],
+      matchPackageNames: ["github:fast/hawkeye", "fast/hawkeye"],
+      groupName: "mise: hawkeye",
+    },
+    {
+      description: "Keep Starlight docs dependencies synced between docs/package.json and template docs/package.json.jinja.",
+      matchFileNames: ["docs/package.json", "template/**docs**/package.json.jinja"],
+      matchPackageNames: ["@astrojs/starlight", "astro", "sharp"],
+      groupName: "Starlight docs dependencies",
     },
   ],
   customManagers: [
@@ -118,36 +154,49 @@
     },
     {
       customType: "regex",
-      description: "prek pinned in copier.yml and the generated docs and configs, bumped together with every other occurrence.",
-      managerFilePatterns: [
-        "/^copier\\.yml$/",
-        "/^template/\\.github/workflows/.+\\.jinja$/",
-        "/^template/AGENTS\\.md\\.jinja$/",
-        "/^template/README\\.md\\.jinja$/",
-        "/^template/CONTRIBUTING\\.md\\.jinja$/",
-        "/^template/\\.github/PULL_REQUEST_TEMPLATE\\.md\\.jinja$/",
-        "/^template/\\.pre-commit-config\\.yaml\\.jinja$/",
+      description: "bun pinned via bare mise registry key in template/mise.toml.jinja (matches mise's github-releases resolution).",
+      managerFilePatterns: ["/^template/mise\\.toml\\.jinja$/"],
+      matchStrings: ["(?:^|\\n)bun\\s*=\\s*\"(?<currentValue>[^\"\\s]+)\""],
+      depNameTemplate: "oven-sh/bun",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^bun-v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      description: "prek pinned via bare mise registry key in template/mise.toml.jinja (matches mise's github-releases resolution).",
+      managerFilePatterns: ["/^template/mise\\.toml\\.jinja$/"],
+      matchStrings: ["(?:^|\\n)prek\\s*=\\s*\"(?<currentValue>[^\"\\s]+)\""],
+      depNameTemplate: "j178/prek",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v?(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      description: "uv pinned via bare mise registry key in template/mise.toml.jinja (matches mise's github-releases resolution).",
+      managerFilePatterns: ["/^template/mise\\.toml\\.jinja$/"],
+      matchStrings: ["(?:^|\\n)uv\\s*=\\s*\"(?<currentValue>[^\"\\s]+)\""],
+      depNameTemplate: "astral-sh/uv",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v?(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      description: "Release-binary CLIs pinned with aqua:/github: backends inside template/mise.toml.jinja.",
+      managerFilePatterns: ["/^template/mise\\.toml\\.jinja$/"],
+      matchStrings: [
+        "\"(?:aqua|github):(?<depName>[^/\"@\\s]+/[^\"@\\s]+)\"\\s*=\\s*\"(?<currentValue>[^\"\\s]+)\"",
       ],
-      matchStrings: ["uvx prek@(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"],
-      datasourceTemplate: "pypi",
-      depNameTemplate: "prek",
-    },
-    {
-      customType: "regex",
-      description: "Hook tools installed by prek's `language: mise` in the generated config, pinned as a mise tool spec in additional_dependencies (`aqua:owner/repo@X.Y.Z` or `github:owner/repo@X.Y.Z`). Both backends install the tool's GitHub release.",
-      managerFilePatterns: ["/^template/\\.pre-commit-config\\.yaml\\.jinja$/"],
-      matchStrings: ["\"(?:aqua|github):(?<depName>[^/\"@\\s]+/[^\"@\\s]+)@(?<currentValue>[^\"\\s]+)\""],
       datasourceTemplate: "github-releases",
       extractVersionTemplate: "^v?(?<version>.+)$",
     },
     {
       customType: "regex",
-      description: "The mise CLI prek downloads to install those tools in the generated config, pinned through default_language_version (`mise: \"=X.Y.Z\"`). Only the version after the `=` is replaced.",
-      managerFilePatterns: ["/^template/\\.pre-commit-config\\.yaml\\.jinja$/"],
-      matchStrings: ["\\bmise:\\s*\"=(?<currentValue>[^\"]+)\""],
-      datasourceTemplate: "github-releases",
-      depNameTemplate: "jdx/mise",
-      extractVersionTemplate: "^v?(?<version>.+)$",
+      description: "Astro + Starlight npm dependencies pinned inside template's docs/package.json.jinja (the built-in npm/bun manager can't parse .jinja).",
+      managerFilePatterns: ["/^template/.*docs.*\\/package\\.json\\.jinja$/"],
+      matchStrings: [
+        "\"(?<depName>@astrojs/starlight|astro|sharp)\"\\s*:\\s*\"(?<currentValue>[^\"]+)\"",
+      ],
+      datasourceTemplate: "npm",
     },
     {
       customType: "regex",
@@ -158,8 +207,8 @@
     },
     {
       customType: "regex",
-      description: "The generated project's call to repo-management's reusable Renovate workflow, SHA-pinned with a tag comment. The action manager above needs `owner/repo@`, so it never sees a reusable-workflow path.",
-      managerFilePatterns: ["/^template/\\.github/workflows/renovate\\.yml\\.jinja$/"],
+      description: "The generated project's calls to repo-management's reusable workflows (reusable-renovate.yml, reusable-docs.yml), SHA-pinned with a tag comment. The action manager above needs `owner/repo@`, so it never sees a reusable-workflow path.",
+      managerFilePatterns: ["/^template/\\.github/workflows/.+\\.jinja$/"],
       matchStrings: [
         "uses:\\s+(?<depName>nivintw/repo-management)/\\.github/workflows/[\\w.-]+@(?<currentDigest>[a-f0-9]{40})\\s+#\\s+(?<currentValue>v\\S+)",
       ],

@@ -39,9 +39,7 @@ dependencies = []
 # >=0.12 for py314 support (copier-everything#73/v1.3.2), and it works fine against every
 # earlier supported python_version too. Bump it again only if a future python_version needs
 # a newer floor than this one provides.
-# ty is pre-1.0 and evolves quickly, so ">=0.0.1" is a permissive floor, not a meaningful one —
-# Renovate keeps the resolved version current regardless.
-dev = ["ruff>=0.12", "ty>=0.0.1"{% if 'pytest' in test_frameworks %}, "pytest>=8"{% if python_source %}, "pytest-cov>=5"{% endif %}{% endif %}]
+dev = ["ruff>=0.12", "ty>=1.0.0"{% if 'pytest' in test_frameworks %}, "pytest>=8"{% if python_source %}, "pytest-cov>=5"{% endif %}{% endif %}]
 
 [tool.uv]
 package = {{ 'true' if python_source else 'false' }}
@@ -75,24 +73,24 @@ addopts = "--cov={{ python_package }} --cov-report=term-missing --cov-fail-under
 [tool.ruff]
 target-version = "py{{ python_version.split('.')[0] }}{{ python_version.split('.')[1] }}"
 line-length = 100
-# The Claude Code guard hooks ship from the template as-is, so they aren't this project's own
-# code to lint (a future ruff rule shouldn't redden your CI over them). The `**/.claude/hooks`
-# glob matches them at any depth.
-extend-exclude = ["**/.claude/hooks"]
 
 [tool.ruff.format]
 docstring-code-format = true
 
 [tool.ruff.lint]
 extend-select = ["ALL"]
-ignore = ["D203", "D212", "D401", "COM812", "ISC001"]
+ignore = [
+  "D203",
+  "D212",
+  "D401",
+  "COM812",
+  "ISC001",
+  # hawkeye + reuse manage and enforce SPDX headers across the whole repo.
+  "CPY001",
+]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
-
-[tool.ruff.lint.flake8-copyright]
-# Also accept the SPDX header form (`SPDX-FileCopyrightText: © 2026 ...`) used on every file.
-notice-rgx = '(?i)Copyright(?:Text:)?\s+((?:\(C\)|©)\s+)?\d{4}((-|,\s)\d{4})*'
 
 [tool.ruff.lint.per-file-ignores]
 # CLI scripts print to the user (T201) and aren't an importable package (INP001).

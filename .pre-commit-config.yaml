@@ -6,24 +6,15 @@
 # template/.pre-commit-config.yaml.jinja; this is the subset that applies to THIS repo:
 #   - no Python package here → no ruff/ty/uv/validate-pyproject hooks;
 #   - no SQL/Docker/Terraform/Helm/bats → those hooks are omitted;
-#   - licensing (hawkeye/reuse) DOES run here, governed by this repo's own .config/licenserc.toml +
+#   - licensing (hawkeye/reuse) DOES run here, governed by this repo's own licenserc.toml +
 #     REUSE.toml: the template/ tree's render-time `{{ ... }}` license placeholders are
 #     excluded (hawkeye) / overridden (reuse), and its rendered headers are verified
 #     per-shape by tests/render-matrix.sh.
-# Designed to run identically in CI (.github/workflows/ci.yml): every hook self-bootstraps.
-# Release-binary tools (hawkeye, taplo) use prek's `language: mise`, which installs the
-# pinned tool into prek's own cache (downloading mise itself if needed) — nothing to install
-# by hand, and local runs the same version CI does.
-#   Run on demand:  uvx prek@0.6.0 run --all-files
-#   Install hooks:  uvx prek@0.6.0 install
-
-# `language: mise` needs prek 0.4.13+.
-minimum_prek_version: "0.4.13"
-# The mise CLI that installs the release-binary hook tools. Pinned (not left to resolve to the
-# newest jdx/mise release) because it is the trust root for every tool it installs, so it gets
-# the same deliberate, release-age-held bumps as the tools themselves.
-default_language_version:
-  mise: "=2026.12.3"
+# Designed to run identically locally and in CI: git-backed hooks self-bootstrap pinned
+# envs, while release-binary CLIs (uv, prek, hawkeye, taplo, helm) are pinned in mise.toml
+# and invoked via `mise x -- ...` (so non-interactive shells and IDEs use the pinned versions).
+#   Run on demand:  mise run gate
+#   Install hooks:  mise run setup
 
 default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit, manual]
@@ -67,8 +58,6 @@ repos:
         args: ["--markdown-linebreak-ext=md"]
       - id: end-of-file-fixer
         name: "🧹 cleanup · Ensure single newline at EOF"
-      - id: check-yaml
-        name: "🗂️ config · Validate YAML"
       - id: check-json
         name: "🗂️ config · Validate JSON"
         files: '\.json$'
@@ -129,21 +118,17 @@ repos:
       - id: typos
         name: "✨ language · Check spelling with typos"
         # CHECK-ONLY: drop the hook default --write-changes; keep --force-exclude.
-        # Scan `.` plus `.config` explicitly: typos skips hidden dirs by default, so the
-        # configs relocated under .config/ go unchecked unless named (an explicit path
-        # overrides the hidden-skip). .git/.venv stay unscanned — they aren't listed.
-        args: ["--force-exclude", "--config", ".config/typos.toml", ".", ".config"]
+        # Auto-discovers typos.toml at the repo root.
+        args: ["--force-exclude"]
         pass_filenames: false
 
   # --------------------------------- 📐 YAML ---------------------------------------- #
-  # check-yaml (above) only checks that YAML parses; yamllint enforces style — indentation,
-  # key duplicates, truthy values, … (config: .config/yamllint.yaml). pip-backed → self-bootstraps.
+  # yamllint validates YAML syntax and enforces style (auto-discovers .yamllint.yaml).
   - repo: https://github.com/adrienverge/yamllint
     rev: v1.38.0
     hooks:
       - id: yamllint
-        name: "📐 yaml · Lint YAML style with yamllint"
-        args: ["-c", ".config/yamllint.yaml"]
+        name: "📐 yaml · Validate and lint YAML with yamllint"
 
   # -------------------------------- 📝 Markdown ------------------------------------- #
   - repo: https://github.com/rvben/rumdl-pre-commit
@@ -151,11 +136,11 @@ repos:
     hooks:
       - id: rumdl
         name: "📝 markdown · Lint/format with rumdl"
-        args: [--fix, --config, .config/rumdl.toml]
+        args: [--fix]
 
   # --------------------------- ⚖️ Licensing & Compliance ---------------------------- #
-  # hawkeye maintains the SPDX headers (config: .config/licenserc.toml); reuse verifies overall
-  # REUSE compliance.
+  # hawkeye (pinned in mise.toml; auto-discovers licenserc.toml) maintains the SPDX headers;
+  # reuse verifies overall REUSE compliance.
   # Both honor their own configs, which exclude/override the template/ tree — its headers
   # carry render-time `{{ license }}` placeholders and are verified per-shape by
   # render-matrix instead. (Files with a header + trailing doc block keep a blank line
@@ -164,9 +149,8 @@ repos:
     hooks:
       - id: hawkeye-format
         name: "⚖️ license · Add/format SPDX headers with hawkeye"
-        entry: hawkeye format --config .config/licenserc.toml
-        language: mise
-        additional_dependencies: ["github:fast/hawkeye@7.3.0"]
+        entry: mise x -- hawkeye format
+        language: system
         pass_filenames: false
         require_serial: true
 
@@ -191,14 +175,13 @@ repos:
     hooks:
       - id: prek-validate-config
         name: "🔧 pre-commit · Validate .pre-commit-config.yaml"
-        entry: prek validate-config
+        entry: mise x -- prek validate-config
         language: system
         files: '^\.pre-commit-config\.yaml$'
 
       - id: taplo
         name: "📝 toml · Format with taplo"
-        entry: taplo format
-        language: mise
-        additional_dependencies: ["aqua:tamasfe/taplo@0.10.0"]
+        entry: mise x -- taplo format
+        language: system
         types: [toml]
         pass_filenames: false

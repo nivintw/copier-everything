@@ -34,7 +34,7 @@ def excludes(
         data={"project_name": "link-demo"},
         skip_tasks=True,
     )
-    return tomllib.loads((output / ".config" / "lychee.toml").read_text())["exclude"]
+    return tomllib.loads((output / "lychee.toml").read_text())["exclude"]
 
 
 def _matches(patterns: list[str], url: str) -> bool:
@@ -58,6 +58,31 @@ def test_private_pages_excluded_but_spoof_is_not(excludes: list[str]) -> None:
     assert not _matches(excludes, "https://pages.github.io/")
 
 
-def test_no_work_specific_host(excludes: list[str]) -> None:
-    """The downstream's work-specific *.surescripts.tech exclude is not carried over."""
-    assert not any("surescripts" in pattern for pattern in excludes)
+def test_starlight_base_exclude_only_when_docs_site_enabled(
+    template_dir: Path,
+    tmp_path: Path,
+    render_template: Callable[..., Path],
+) -> None:
+    """lychee.toml is valid TOML in both include_docs_site branches and gates Starlight rules."""
+    with_docs = render_template(
+        template_dir,
+        tmp_path / "with-docs",
+        data={"project_name": "link-demo", "include_docs_site": True},
+        skip_tasks=True,
+    )
+    with_docs_cfg = tomllib.loads((with_docs / "lychee.toml").read_text())
+    assert with_docs_cfg["root_dir"] == "/__starlight_base__"
+    assert "docs/node_modules" in with_docs_cfg["exclude_path"]
+    assert _matches(with_docs_cfg["exclude"], "file:///__starlight_base__/link-demo/usage/")
+    assert not _matches(with_docs_cfg["exclude"], "file:///__starlight_base__/other-repo/usage/")
+
+    without_docs = render_template(
+        template_dir,
+        tmp_path / "without-docs",
+        data={"project_name": "link-demo", "include_docs_site": False},
+        skip_tasks=True,
+    )
+    without_docs_cfg = tomllib.loads((without_docs / "lychee.toml").read_text())
+    assert "root_dir" not in without_docs_cfg
+    assert "exclude_path" not in without_docs_cfg
+    assert not any("__starlight_base__" in pattern for pattern in without_docs_cfg["exclude"])

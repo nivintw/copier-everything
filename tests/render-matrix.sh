@@ -15,9 +15,10 @@
 # in single-shape mode (`--one`) as its own process — no bash-4 job control needed (macOS
 # ships bash 3.2). Per-shape output is buffered to a log and printed grouped at the end.
 #
-# Requires: copier, uv (provides uvx), reuse, bats, git, rsync, terraform, tflint (the last
-# two back the full-modules shape's terraform hooks). The release-binary hook tools (hawkeye,
-# taplo, osv-scanner, trivy, helm) are `language: mise` hooks that prek installs itself.
+# Requires: mise, copier, uv (provides uvx), reuse, bats, git, rsync, terraform, tflint
+# (the last two back the full-modules shape's terraform hooks). Release-binary hook tools
+# (hawkeye, taplo, osv-scanner, trivy, helm, prek, uv) are pinned in each rendered project's
+# mise.toml and installed by mise during cache warmup.
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -80,6 +81,18 @@ if [ "${1:-}" = "--one" ]; then
   [ -n "$(cd "$out" && git diff --cached --name-only)" ] ||
     fail_exit "nothing staged — render/staging produced no files"
 
+  # Trust is handled via MISE_TRUSTED_CONFIG_PATHS="$WORK/render" exported by the
+  # orchestrator (no persistent trust entries leaked into ~/.local/state/mise). On the warmup
+  # shape (full-modules, which enables every module's tools), run `mise install` to ensure
+  # every pinned CLI is present before the parallel fan-out; if that fails, bail out early so
+  # the marker lets the orchestrator avoid racing 18 workers against an unpopulated mise store.
+  if [ "${RENDER_MATRIX_WARMUP:-0}" = "1" ]; then
+    run "mise install" mise install
+    if [ ! -f "$WORK/fail/$name" ]; then
+      touch "$WORK/mise-warmed"
+    fi
+  fi
+
   # For Python shapes, materialize uv.lock the way a real generated repo does (its `_tasks`
   # run `uv sync` before the first commit) and stage it, so the gate runs against a realistic
   # tree. In particular the osv-scanner hook keys off a committed uv.lock.
@@ -88,14 +101,25 @@ if [ "${1:-}" = "--one" ]; then
     run "stage uv.lock" git add -A
   fi
 
+  # For Starlight docs shapes, materialize docs/bun.lock (mirroring `_tasks` running
+  # `bun install --cwd docs`) and stage it so reuse/typos/prek see a realistic tree.
+  # On the warmup shape (full-modules), run a full install + `mise run docs:build` to prove
+  # the rendered Starlight site compiles cleanly and warm Bun's package cache.
+  if [ -f "$out/docs/package.json" ]; then
+    if [ "${RENDER_MATRIX_WARMUP:-0}" = "1" ]; then
+      run "bun install (docs)" mise x -- bun install --cwd docs
+      run "stage docs/bun.lock" git add -A
+      run "docs:build (Starlight)" mise run docs:build
+    else
+      run "bun lock (docs)" mise x -- bun install --cwd docs --lockfile-only
+      run "stage docs/bun.lock" git add -A
+    fi
+  fi
+
   # Always: licensing. (hawkeye + taplo run inside prek below: a fixer hook that changes a
   # file fails the run, so the rendered tree must already be headered and formatted.)
   run "reuse lint" reuse lint
-  # check-copier-src-path is SKIP'd here: the matrix renders each shape from a LOCAL template
-  # checkout, so the generated .copier-answers.yml legitimately records a local `_src_path` —
-  # exactly what that hook exists to reject in a REAL project. Its own unit tests
-  # (tests/test_check_copier_src_path.py) cover its behavior directly.
-  run "prek (all hooks)" env SKIP=no-commit-to-branch,check-copier-src-path uvx prek run --all-files
+  run "prek (all hooks)" env SKIP=no-commit-to-branch mise run gate
 
   # Python checks, only if the render produced a pyproject.
   if [ -f "$out/pyproject.toml" ]; then
@@ -124,14 +148,17 @@ fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/logs" "$WORK/fail" "$WORK/render" "$WORK/done"
+# Trust every ephemeral render tree via env var instead of calling `mise trust` per worker,
+# avoiding both concurrent writes to ~/.local/state/mise and leaking dead temp paths there.
+export MISE_TRUSTED_CONFIG_PATHS="$WORK/render${MISE_TRUSTED_CONFIG_PATHS:+:$MISE_TRUSTED_CONFIG_PATHS}"
 
 # Render from a .git-less copy so the WORKING TREE is what gets tested (Copier would
 # otherwise render the last commit of a git source, hiding uncommitted changes).
 SRC="$WORK/src"
-rsync -a --exclude '.git' --exclude '.venv' "$REPO_ROOT/" "$SRC/"
+rsync -a --exclude '.git' --exclude '.venv' --exclude 'docs/node_modules' --exclude 'docs/dist' --exclude 'docs/.astro' "$REPO_ROOT/" "$SRC/"
 
 missing=()
-for tool in copier uv uvx reuse bats git rsync terraform tflint; do
+for tool in mise copier uv uvx reuse bats git rsync terraform tflint; do
   command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
 done
 if [ "${#missing[@]}" -gt 0 ]; then
@@ -178,19 +205,21 @@ fi
 # variant too (or accept relying on prek's install-time locking for the concurrent bootstrap).
 warm="$ANSWERS_DIR/full-modules.yml"
 [ -f "$warm" ] || warm="${shapes[0]}"
-"$0" --one "$warm" "$SRC" "$WORK" || true
+RENDER_MATRIX_WARMUP=1 "$0" --one "$warm" "$SRC" "$WORK" || true
 
-# Fan the remaining shapes out across CPUs. xargs -P is portable (BSD + GNU); -0 keeps paths
-# safe. Each invocation is a fresh `--one` process sharing $SRC/$WORK.
-rest=()
-for s in "${shapes[@]}"; do
-  [ "$(basename "$s")" = "$(basename "$warm")" ] && continue
-  rest+=("$s")
-done
-if [ "${#rest[@]}" -gt 0 ]; then
-  jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
-  printf '%s\0' "${rest[@]}" |
-    xargs -0 -P "$jobs" -I {} "$0" --one {} "$SRC" "$WORK"
+# Fan the remaining shapes out across CPUs — but only if the warmup installed mise tools
+# cleanly (otherwise all parallel workers would race to install the same tools concurrently).
+if [ -f "$WORK/mise-warmed" ]; then
+  rest=()
+  for s in "${shapes[@]}"; do
+    [ "$(basename "$s")" = "$(basename "$warm")" ] && continue
+    rest+=("$s")
+  done
+  if [ "${#rest[@]}" -gt 0 ]; then
+    jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+    printf '%s\0' "${rest[@]}" |
+      xargs -0 -P "$jobs" -I {} "$0" --one {} "$SRC" "$WORK"
+  fi
 fi
 
 # Positive completion check: every shape must have left a done-marker. A missing one means

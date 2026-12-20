@@ -1,0 +1,24 @@
+/*
+ * SPDX-FileCopyrightText: © {{ year }} {{ author_name }}
+ * SPDX-License-Identifier: {{ license }}
+ */
+
+/* Terminal Slate accent palette — aligns Starlight's accent tokens with the
+   slate/ice-blue favicon (#0d1117 / #79c0ff) in both dark and light schemes. */
+:root {
+  --sl-color-accent-low: #12263a;
+  --sl-color-accent: #388bfd;
+  --sl-color-accent-high: #79c0ff;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #ddf4ff;
+  --sl-color-accent: #0969da;
+  --sl-color-accent-high: #0550ae;
+}
+
+/* Prevent narrow table columns from splitting inline code identifiers mid-word;
+   Starlight tables scroll horizontally when wider than the content column. */
+.sl-markdown-content table code {
+  white-space: nowrap;
+}

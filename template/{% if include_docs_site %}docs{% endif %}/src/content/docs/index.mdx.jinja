@@ -1,0 +1,14 @@
+---
+title: {{ project_name | tojson }}
+description: {{ (project_description or project_name) | tojson }}
+template: splash
+hero:
+  tagline: {{ (project_description or "Documentation for " ~ project_name) | tojson }}
+  actions:
+    - text: View on GitHub
+      link: https://github.com/{{ repo_owner }}/{{ repo_name }}
+      icon: external
+---
+
+Documentation for **{{ project_name }}**. Replace this landing page and add guides under
+`docs/src/content/docs/`, then preview locally with `mise run docs:dev`.

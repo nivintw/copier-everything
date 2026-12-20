@@ -3,7 +3,7 @@
 
 ---
 # Ansible collection manifest (https://docs.ansible.com/ansible/latest/dev_guide/collections_galaxy_meta.html).
-# `version` starts at 0.0.0 and is bumped by release-please (see .config/release-please-config.json).
+# `version` starts at 0.0.0 and is bumped by release-please (see release-please-config.json).
 namespace: {{ ansible_namespace }}
 name: {{ ansible_name }}
 version: 0.0.0
@@ -22,10 +22,18 @@ repository: https://github.com/{{ repo_owner }}/{{ repo_name }}
 # render is a no-op, so this lists every dev-only top-level path the template can produce.
 build_ignore:
   - .ansible
-  - .config
+  - .ansible-lint
   - .devcontainer
   - .github
+  - .release-please-manifest.json
   - .vscode
+  - .yamllint.yaml
+  - licenserc.toml
+  - lychee.toml
+  - mise.toml
   - molecule
+  - release-please-config.json
+  - rumdl.toml
   - scripts
   - tests
+  - typos.toml

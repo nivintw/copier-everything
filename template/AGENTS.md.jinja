@@ -11,18 +11,31 @@ SPDX-License-Identifier: {{ license }}
 Baseline guidance for AI coding agents working in this repo. Keep it current as the project
 grows.
 
+## AI disclosure and authorship
+
+Be transparent about AI assistance without claiming authorship — humans bear legal and
+operational accountability for the code, and AI cannot:
+
+- **External actions (issues, PRs, comments, reviews):** Always identify yourself as an AI
+  assistant acting on the user's behalf.
+- **No AI authorship:** Do not add `Co-Authored-By:` or `Signed-off-by:` trailers for AI,
+  alter git author/committer metadata, or add AI names to copyright/SPDX headers.
+- **Disclosing assisted code:** Disclose AI assistance in the PR description rather than
+  repeating boilerplate on every commit. If noted in commit history at all, use an
+  informational `Assisted-By:` trailer only on substantive commits.
+
 ## The quality gate
 
-One command runs every lint, format, license, and security check (the same set CI runs):
+One command runs every lint, format, license, and security check (the exact same tasks CI runs):
 
 ```console
-uvx prek@0.6.0 run --all-files
+mise run gate           # runs `prek run --all-files` using the pinned prek in mise.toml
+mise run check          # runs {% if 'pytest' in test_frameworks or 'bats' in test_frameworks %}`mise run test` + {% endif %}`mise run gate`
 ```
 
-Run it before you consider a change done; fix what it flags rather than suppressing it. Hooks
-also run automatically on commit once `uvx prek@0.6.0 install` has been run. The version is
-pinned to match CI exactly (`ci.yml`'s "Run prek hooks (same as local)" step) — Renovate bumps
-it here and in CI together.
+Run the gate before you consider a change done; fix what it flags rather than suppressing it.
+Hooks also run automatically on commit once `mise run setup` has been run. Both local dev and
+CI install the repo-level CLIs from `mise.toml` (single source of truth, bumped by Renovate).
 
 ## Commits
 
@@ -32,7 +45,7 @@ version, so it's not just style. `main` is protected (no direct commits); branch
 
 ## Where things live
 
-- `.config/` — tool configuration (lint/format/release config lives here, not scattered at root).
+- `mise.toml` — pinned repo-level CLIs and project tasks (`mise tasks` to list them).
 - `.github/workflows/` — CI and the release pipeline.
 {% if python_source %}- `src/{{ python_package }}/` — the Python source.
 {% endif -%}
@@ -49,22 +62,23 @@ version, so it's not just style. `main` is protected (no direct commits); branch
 {% endif -%}
 {% if has_ansible %}- {% if ansible_kind == 'collection' %}`galaxy.yml` + `roles/` — the Ansible collection (`{{ ansible_namespace }}.{{ ansible_name }}`).{% elif ansible_kind == 'role' %}`tasks/` / `defaults/` / `handlers/` / `meta/` — the Ansible role (`{{ ansible_namespace }}.{{ ansible_name }}`).{% else %}`playbooks/` / `inventory/` / `ansible.cfg` — the Ansible playbook project.{% endif %} Galaxy deps in `requirements.yml`.
 {% endif %}
+## Toolchain (`mise`{% if has_python %} + `uv`{% endif %})
+
+- **[mise](https://mise.jdx.dev/)** (`mise.toml`) pins the repo-level CLIs and provides project
+  tasks (`mise tasks` to list them).{% if has_python %} Do not pin `python` in `mise.toml` — Python stays owned by `uv`.{% endif %}
 {% if has_python -%}
-## Python
-
-Managed with [uv](https://docs.astral.sh/uv/). `uv sync` sets up the environment; `uv run …`
-runs in it. Lint/format is **ruff**, type-checking is **ty**.{% if 'pytest' in test_frameworks %} Run tests with `uv run pytest`.{% endif %}
-The interpreter is pinned in `.python-version`.
-
-{% endif -%}
+- **[uv](https://docs.astral.sh/uv/)** owns the Python interpreter (pinned in
+  `.python-version`) and `.venv` (`pyproject.toml` / `uv.lock`). `mise run setup` (or
+  `uv sync`) sets up the environment; `uv run …` runs inside it. Lint/format is **ruff**,
+  type-checking is **ty**{% if 'pytest' in test_frameworks %}, and tests run via `mise run test` (`uv run pytest`){% endif %}.
+{% endif %}
 {% if has_ansible -%}
 ## Ansible
 
 {% if ansible_kind == 'collection' %}A collection (`{{ ansible_namespace }}.{{ ansible_name }}`) — `galaxy.yml` + bundled `roles/`.{% elif ansible_kind == 'role' %}A standalone role (`{{ ansible_namespace }}.{{ ansible_name }}`).{% else %}A playbook project (`ansible.cfg` + `inventory/` + `playbooks/`).{% endif %} Galaxy content
 dependencies live in `requirements.yml`, installed via `ansible-galaxy install -r requirements.yml`.
 Linting is **ansible-lint** (it runs `--syntax-check` internally) and runs in the prek gate —
-there is no `pyproject.toml`
-or venv, so run tools with `uvx`/the prek hook, not `uv run`.
+there is no `pyproject.toml` or venv, so run tools with `uvx`/the prek hook, not `uv run`.
 
 When you add tasks: use fully-qualified `ansible.builtin.*` module names, name every task and
 play, and write YAML the repo's yamllint accepts (`true`/`false`, not `yes`/`no`; no bare
@@ -74,5 +88,8 @@ octals) so both yamllint and ansible-lint stay green.{% if ansible_role_based %}
 {% endif -%}
 ## Licensing
 
-Files carry SPDX headers (REUSE-compliant); the gate enforces it. When you add a file, give
-it a header in the project's style or the `reuse` check will fail.
+Files carry SPDX headers (REUSE-compliant). `hawkeye` (`licenserc.toml`, run as part of
+`mise run gate` and on commit) inserts and formats headers automatically, and `reuse` verifies
+overall compliance. Only files that can't carry inline comments (JSON, lockfiles, binary/SVG
+assets{% if markdown_has_frontmatter %}, frontmatter-first Markdown{% endif %}) need an
+annotation in `REUSE.toml` (and an exclude in `licenserc.toml`).

@@ -31,11 +31,11 @@ _BASE: dict[str, object] = {
 
 
 def _release_config(project: Path) -> dict:
-    return json.loads((project / ".config" / "release-please-config.json").read_text())
+    return json.loads((project / "release-please-config.json").read_text())
 
 
 def _manifest(project: Path) -> dict:
-    return json.loads((project / ".config" / ".release-please-manifest.json").read_text())
+    return json.loads((project / ".release-please-manifest.json").read_text())
 
 
 def test_single_model_is_unchanged(

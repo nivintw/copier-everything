@@ -6,15 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_version_bumps.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_managed_files.py\""
-          },
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_config_drift.py\""
+            "command": "uv run --quiet --script \"$CLAUDE_PROJECT_DIR/.agents/hooks/guard_config_drift.py\""
           }
         ]
       }

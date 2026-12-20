@@ -54,17 +54,22 @@ concurrency:
 
 jobs:
   auto-merge:
-    # Only Dependabot's own same-repo PRs. Fail closed: anything else never matches the gate,
-    # and an unconfigured repo (no CI_CLIENT_ID) self-disables at the token step below.
+    # Only Dependabot's own same-repo PRs. On opened/synchronize, require dependabot[bot] as the
+    # event sender; on reopened, a maintainer may reopen an untouched Dependabot PR to re-arm
+    # auto-merge after fixing App/repo settings — the step below still verifies every commit on
+    # the PR is authored by dependabot[bot] and pins the merge to head.sha.
     if: >-
       github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.sender.login == 'dependabot[bot]' || github.event.action == 'reopened')
     runs-on: ubuntu-latest
     steps:
       - name: Note when the CI App isn't configured (fail closed — no merge)
         if: vars.CI_CLIENT_ID == ''
         run: |
-          echo "::warning::dependabot-auto-merge is inert — set CI_CLIENT_ID (variable) + CI_APP_PRIVATE_KEY (secret) for the fleet CI App to enable auto-merge of Dependabot PRs."
+          printf '%s%s\n' \
+            "::warning::dependabot-auto-merge is inert — set CI_CLIENT_ID (variable) + " \
+            "CI_APP_PRIVATE_KEY (secret) for the fleet CI App to enable auto-merge of Dependabot PRs."
 
       - name: Mint an App token that can enable auto-merge
         id: app-token
@@ -81,15 +86,32 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          # Verify every commit on the PR is authored by dependabot[bot] before enabling
+          # auto-merge (guards reopened PRs where someone pushed non-Dependabot commits).
+          non_dependabot="$(
+            gh api --paginate "repos/${GH_REPO}/pulls/${PR}/commits" \
+              --jq '[.[] | select(.author.login != "dependabot[bot]")] | length' \
+              | awk '{s+=$1} END {print s+0}'
+          )"
+          if [ "${non_dependabot}" -ne 0 ]; then
+            printf '%s%s\n' \
+              "::warning::Dependabot PR #${PR} contains ${non_dependabot} commit(s) not authored " \
+              "by dependabot[bot]; skipping auto-merge."
+            exit 0
+          fi
           repo_json="$(gh api "repos/${GH_REPO}")"
           auto_merge_allowed="$(printf '%s' "$repo_json" | jq -r '.allow_auto_merge')"
           rebase_allowed="$(printf '%s' "$repo_json" | jq -r '.allow_rebase_merge')"
           if [ "${auto_merge_allowed}" != "true" ] || [ "${rebase_allowed}" != "true" ]; then
-            echo "::warning::Auto-merge or rebase merging is off for ${GH_REPO} (allow_auto_merge=${auto_merge_allowed}, allow_rebase_merge=${rebase_allowed}); left Dependabot PR #${PR} open. Enable 'Allow auto-merge' + 'Allow rebase merging'."
+            printf '%s%s%s\n' \
+              "::warning::Auto-merge or rebase merging is off for ${GH_REPO} " \
+              "(allow_auto_merge=${auto_merge_allowed}, allow_rebase_merge=${rebase_allowed}); " \
+              "left Dependabot PR #${PR} open. Enable 'Allow auto-merge' + 'Allow rebase merging'."
             exit 0
           fi
-          gh pr merge "${PR}" --auto --rebase
+          gh pr merge "${PR}" --auto --rebase --match-head-commit "${HEAD_SHA}"
           echo "Enabled auto-merge on Dependabot PR #${PR}."
 {% endraw %}

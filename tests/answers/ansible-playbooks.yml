@@ -9,3 +9,4 @@ test_frameworks: []
 contains_python: false
 contains_ansible: true
 ansible_kind: playbooks
+include_devcontainer: true

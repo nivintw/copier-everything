@@ -89,9 +89,12 @@ jobs:
         # Assigned before the echo so a `uv version` failure stops the step instead of
         # exporting an empty output.
         id: build
+        env:
+          # renovate: datasource=pypi depName=twine
+          TWINE_VERSION: "7.0.0"
         run: |
           uv build
-          uvx twine==6.2.0 check --strict dist/*
+          uvx "twine==${TWINE_VERSION}" check --strict dist/*
           version="$(uv version --short)"
           test -n "$version"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
