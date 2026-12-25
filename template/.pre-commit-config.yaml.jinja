@@ -222,7 +222,7 @@ repos:
         name: "🏗️ terraform · Lint (tflint)"
 
   - repo: https://github.com/bridgecrewio/checkov
-    rev: 3.4.15
+    rev: 3.4.16
     hooks:
       - id: checkov
         name: "🏗️ terraform · Scan IaC for misconfig (checkov)"
@@ -320,7 +320,7 @@ repos:
 
   # -------------------------------- 📝 Markdown ------------------------------------- #
   - repo: https://github.com/rvben/rumdl-pre-commit
-    rev: v0.4.3
+    rev: v0.4.4
     hooks:
       - id: rumdl
         name: "📝 markdown · Lint/format with rumdl"
@@ -337,7 +337,7 @@ repos:
   # Plain Conventional Commits (no gitmoji): release-please derives version bumps from
   # commit types and cannot parse a leading emoji, so commits must start with the bare type.
   - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.21.0
+    rev: v4.21.1
     hooks:
       - id: commitizen
         name: "✨ commit-msg · Enforce Conventional Commits"
