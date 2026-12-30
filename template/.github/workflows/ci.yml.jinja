@@ -100,7 +100,7 @@ jobs:
 
       - name: Set up mise (tools from mise.toml)
         if: inputs.skip-quality-gate != true
-        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
         with:
           # Match the fleet's 3-day release-age wait for jdx/mise (trust root for installed tools).
           minimum_release_age: "3d"
