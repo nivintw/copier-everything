@@ -180,7 +180,7 @@ repos:
   # hadolint is the Dockerfile analog of shellcheck. hadolint-py is pip-backed so it
   # self-bootstraps (no Docker/system install needed).
   - repo: https://github.com/AleksaC/hadolint-py
-    rev: v2.17.0
+    rev: v2.18.0
     hooks:
       - id: hadolint
         name: "🐳 docker · Lint Dockerfile with hadolint"
@@ -222,7 +222,7 @@ repos:
         name: "🏗️ terraform · Lint (tflint)"
 
   - repo: https://github.com/bridgecrewio/checkov
-    rev: 3.4.18
+    rev: 3.4.20
     hooks:
       - id: checkov
         name: "🏗️ terraform · Scan IaC for misconfig (checkov)"
