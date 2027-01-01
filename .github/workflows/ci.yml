@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up mise (tools from mise.toml)
-        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           # Match the fleet's 3-day release-age wait for jdx/mise (trust root for installed tools).
           minimum_release_age: "3d"
@@ -125,7 +125,7 @@ jobs:
         run: scripts/check-binary-pins.sh "$BASE_SHA"
 
       - name: Set up mise (tools from mise.toml)
-        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           # Match the fleet's 3-day release-age wait for jdx/mise (trust root for installed tools).
           minimum_release_age: "3d"
