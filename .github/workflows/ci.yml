@@ -171,7 +171,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           # renovate: datasource=pypi depName=zizmor
-          ZIZMOR_VERSION: "1.33.1"
+          ZIZMOR_VERSION: "1.34.0"
         run: uvx "zizmor@${ZIZMOR_VERSION}" --no-progress .github/workflows
 
       # This repo's own Python suite. `uv run` provisions the dev env (copier, pyjson5, pytest)
